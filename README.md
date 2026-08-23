@@ -32,3 +32,13 @@ the running image, `/healthz`, and Settings version. Override the defaults with
 `LIRA_APP_DIR` or `K3S_NODE` when needed. The script refuses to release a dirty
 app worktree unless `ALLOW_DIRTY=1` is set explicitly; the package manifests
 must always start clean because their version bump is committed automatically.
+
+## Bible
+
+Bible is a locally built Next.js application deployed from `bible:latest` with
+`imagePullPolicy: Never`, following the same local-image and Tailscale Ingress
+pattern as Lira. Its manifests, optional ESV secret contract, SQLite backup, and
+release commands are documented in [`apps/bible/README.md`](apps/bible/README.md).
+
+After deployment it is available only on the tailnet at
+`https://bible.twin-barley.ts.net`.

@@ -1,0 +1,15 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bible
+  namespace: bible
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: bible
+      port:
+        number: 80
+  tls:
+  - hosts:
+    - bible
