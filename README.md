@@ -42,3 +42,13 @@ release commands are documented in [`apps/bible/README.md`](apps/bible/README.md
 
 After deployment it is available only on the tailnet at
 `https://bible.twin-barley.ts.net`.
+
+## Questionable
+
+Personal trivia app, available on the tailnet at
+[questionable.twin-barley.ts.net](https://questionable.twin-barley.ts.net).
+Build, import, deploy, and verify with `./scripts/build-questionable.sh`.
+The read-only question catalogue is included in `questionable:latest`; no
+persistent volume or secrets are needed. See
+[`apps/questionable/README.md`](apps/questionable/README.md) for setup and
+release details.

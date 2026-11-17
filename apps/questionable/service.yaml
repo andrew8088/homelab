@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: questionable
+  namespace: questionable
+spec:
+  type: ClusterIP
+  selector:
+    app: questionable
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
