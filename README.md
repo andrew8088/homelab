@@ -10,8 +10,11 @@ make status   # Check deployment status
 ## Home Assistant
 
 Access at http://<node-ip>:8123
-Config persisted in PVC
+Config persisted at `/mnt/primary/k3s-storage/homeassistant-config` on the node
 Uses host network for device discovery
+
+Matter support runs in a separate, pinned Open Home Foundation Matter.js server.
+See [architecture, deployment, iPhone pairing, and troubleshooting](apps/matterjs-server/README.md).
 
 ## Secrets
 

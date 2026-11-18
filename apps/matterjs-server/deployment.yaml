@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matterjs-server
+  namespace: matterjs-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: matterjs-server
+  template:
+    metadata:
+      labels:
+        app: matterjs-server
+    spec:
+      # Host-local storage and loopback API: must share HA's node.
+      nodeSelector:
+        kubernetes.io/hostname: k3s-prod
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      initContainers:
+      - name: data-permissions
+        image: ghcr.io/matter-js/matterjs-server:1.6.0@sha256:9eb98c839d0b4b07f9230b96ad52de570f7f2a7c286c5992b4c04b6b26c08a3f
+        command: ["/bin/sh", "-ec", "chown 1000:1000 /data; chmod 0700 /data"]
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+            add: ["CHOWN", "FOWNER"]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      containers:
+      - name: matterjs-server
+        image: ghcr.io/matter-js/matterjs-server:1.6.0@sha256:9eb98c839d0b4b07f9230b96ad52de570f7f2a7c286c5992b4c04b6b26c08a3f
+        env:
+        - name: STORAGE_PATH
+          value: /data
+        - name: LISTEN_ADDRESS
+          value: "127.0.0.1"
+        - name: PRIMARY_INTERFACE
+          value: eth0
+        - name: NODE_OPTIONS
+          value: --max-old-space-size=512
+        - name: MATTER_LOG_FORMAT
+          value: plain
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        # Kubelet HTTP probes target the node IP, not its loopback listener.
+        startupProbe:
+          exec:
+            command: ["curl", "--fail", "--silent", "--max-time", "5", "--output", "/dev/null", "http://127.0.0.1:5580/"]
+          periodSeconds: 5
+          timeoutSeconds: 6
+          failureThreshold: 180
+        readinessProbe:
+          exec:
+            command: ["curl", "--fail", "--silent", "--max-time", "5", "--output", "/dev/null", "http://127.0.0.1:5580/"]
+          periodSeconds: 10
+          timeoutSeconds: 6
+        livenessProbe:
+          exec:
+            command: ["curl", "--fail", "--silent", "--max-time", "5", "--output", "/dev/null", "http://127.0.0.1:5580/"]
+          periodSeconds: 30
+          timeoutSeconds: 6
+          failureThreshold: 5
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: data
+        hostPath:
+          path: /mnt/primary/k3s-storage/matterjs-server-data
+          type: DirectoryOrCreate
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
