@@ -5,6 +5,8 @@ metadata:
   namespace: lira
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: lira
@@ -22,9 +24,14 @@ spec:
         env:
         - name: LIRA_DB_DIR
           value: /data
+        - name: LIRA_SPENDING_REVIEW_TOKEN_FILE
+          value: /run/lira-secrets/spending-review-token
         volumeMounts:
         - name: app-data
           mountPath: /data
+        - name: spending-review-token
+          mountPath: /run/lira-secrets
+          readOnly: true
         resources:
           requests:
             memory: "128Mi"
@@ -51,3 +58,10 @@ spec:
         hostPath:
           path: /mnt/primary/k3s-storage/lira-data
           type: DirectoryOrCreate
+      - name: spending-review-token
+        secret:
+          secretName: lira-secrets
+          defaultMode: 0400
+          items:
+          - key: LIRA_SPENDING_REVIEW_TOKEN_FILE
+            path: spending-review-token
