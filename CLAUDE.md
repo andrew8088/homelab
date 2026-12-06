@@ -8,7 +8,7 @@ This document outlines the established patterns and practices for deploying appl
 homelab/
 ├── apps/
 │   ├── tailscale-operator/  # Cluster-wide Tailscale operator install
-│   ├── maybe/               # Reference implementation (operator pattern)
+│   ├── questionable/       # Reference implementation (operator pattern)
 │   └── [other-apps]/        # Some still on the legacy sidecar pattern
 └── scripts/
     ├── deploy.sh            # Main deployment script
@@ -29,11 +29,11 @@ Add a ClusterIP `Service` and an `Ingress` with `ingressClassName: tailscale`. T
 apiVersion: v1
 kind: Service
 metadata:
-  name: maybe
-  namespace: maybe
+  name: questionable
+  namespace: questionable
 spec:
   selector:
-    app: maybe
+    app: questionable
   ports:
   - port: 80
     targetPort: 3000
@@ -41,21 +41,21 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: maybe
-  namespace: maybe
+  name: questionable
+  namespace: questionable
 spec:
   ingressClassName: tailscale
   defaultBackend:
     service:
-      name: maybe
+      name: questionable
       port:
         number: 80
   tls:
   - hosts:
-    - maybe
+    - questionable
 ```
 
-This makes the app reachable at `https://maybe.<tailnet>.ts.net` with a Tailscale-issued certificate.
+This makes the app reachable at `https://questionable.<tailnet>.ts.net` with a Tailscale-issued certificate.
 
 ### Exposing an app over raw TCP
 
@@ -121,7 +121,7 @@ volumes:
 
 ### Database Dependencies
 
-For apps requiring databases, create separate deployments with services. Each database should have a deployment with resource limits, a persistent hostPath volume, health checks, and a ClusterIP service. See `apps/maybe/postgres.yaml` and `apps/maybe/redis.yaml`.
+For apps requiring databases, create separate deployments with services. Each database should have a deployment with resource limits, a persistent hostPath volume, health checks, and a ClusterIP service. See `apps/kept/postgres.yaml` for PostgreSQL and `apps/immich/redis.yaml` for a Redis-compatible cache.
 
 ## Secret Management
 
@@ -148,14 +148,14 @@ kubectl apply -k apps/<namespace>/
 ## Creating New Applications
 
 1. `mkdir apps/new-app`
-2. Copy `namespace.yaml`, `deployment.yaml`, `service.yaml`, `ingress.yaml`, `kustomization.yaml` from `apps/maybe/` and adjust names, ports, image, and the Ingress hostname.
+2. Copy `namespace.yaml`, `deployment.yaml`, `service.yaml`, `ingress.yaml`, `kustomization.yaml` from `apps/questionable/` and adjust names, ports, image, pull policy, and the Ingress hostname.
 3. Add any database deployments, ConfigMaps, or PVCs the app needs.
 4. Add app secrets to 1Password (vault `homelab`, tagged with the namespace name).
 5. `./scripts/deploy.sh new-app`
 
 ## Reference Application
 
-- **`apps/maybe/`** — full-stack Rails app with Postgres, Redis, worker container, and Tailscale operator Ingress. Use as the template for new apps.
+- **`apps/questionable/`** — a stateless application with resource limits, health checks, container security settings, and Tailscale operator Ingress. Use as the template for the basic application resources; add storage and database resources as needed.
 
 ## Best Practices
 
