@@ -1,5 +1,11 @@
 # Homelab K8s Apps
 
+## Host health
+
+The Proxmox host records temperatures, resource pressure, disk power-loss
+counters, and boot evidence. See the [shutdown investigation and recovery
+commands](docs/host-shutdown-investigation.md).
+
 ## Setup
 ```bash
 make setup    # Create namespaces and secrets
