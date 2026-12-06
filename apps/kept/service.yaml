@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kept
+  namespace: kept
+spec:
+  type: ClusterIP
+  selector:
+    app: kept
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

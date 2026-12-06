@@ -1,0 +1,15 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kept
+  namespace: kept
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: kept
+      port:
+        number: 80
+  tls:
+    - hosts:
+        - kept

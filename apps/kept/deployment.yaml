@@ -1,0 +1,191 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kept
+  namespace: kept
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kept
+  template:
+    metadata:
+      labels:
+        app: kept
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k3s-prod
+      # A Service named kept would otherwise inject KEPT_PORT=tcp://... .
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres
+          image: ghcr.io/keptinventory/kept
+          command: [sh, -c]
+          args:
+            - until pg_isready -h kept-postgres -U kept_owner -d kept; do sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+        # Run this release's migrations before it can serve requests. On upgrades,
+        # Kept takes a backup first and refuses to migrate if that backup fails.
+        - name: migrate
+          image: ghcr.io/keptinventory/kept
+          command: [kept, migrate]
+          envFrom:
+            - configMapRef:
+                name: kept-config
+            - secretRef:
+                name: kept-secrets
+          env:
+            - name: KEPT_DB_OWNER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kept-db
+                  key: KEPT_DB_OWNER_PASSWORD
+            - name: KEPT_OWNER_DATABASE_URL
+              value: postgres://kept_owner:$(KEPT_DB_OWNER_PASSWORD)@kept-postgres:5432/kept
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: backups
+              mountPath: /backups
+      containers:
+        - name: kept
+          image: ghcr.io/keptinventory/kept
+          envFrom:
+            - configMapRef:
+                name: kept-config
+            - secretRef:
+                name: kept-secrets
+          env:
+            - name: KEPT_DB_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kept-db
+                  key: KEPT_DB_APP_PASSWORD
+            - name: KEPT_DB_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kept-db
+                  key: KEPT_DB_AUTH_PASSWORD
+            - name: KEPT_DB_SYSTEM_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kept-db
+                  key: KEPT_DB_SYSTEM_PASSWORD
+            # The worker needs the owner login for encrypted backups.
+            - name: KEPT_DB_OWNER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kept-db
+                  key: KEPT_DB_OWNER_PASSWORD
+            - name: KEPT_DATABASE_URL
+              value: postgres://kept_app:$(KEPT_DB_APP_PASSWORD)@kept-postgres:5432/kept
+            - name: KEPT_AUTH_DATABASE_URL
+              value: postgres://kept_auth:$(KEPT_DB_AUTH_PASSWORD)@kept-postgres:5432/kept
+            - name: KEPT_SYSTEM_DATABASE_URL
+              value: postgres://kept_system:$(KEPT_DB_SYSTEM_PASSWORD)@kept-postgres:5432/kept
+            - name: KEPT_OWNER_DATABASE_URL
+              value: postgres://kept_owner:$(KEPT_DB_OWNER_PASSWORD)@kept-postgres:5432/kept
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command: [sleep, "5"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /config
+            - name: backups
+              mountPath: /backups
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+        - name: data
+          hostPath:
+            path: /mnt/primary/k3s-storage/kept-data
+            type: Directory
+        - name: config
+          hostPath:
+            path: /mnt/primary/k3s-storage/kept-config
+            type: Directory
+        - name: backups
+          hostPath:
+            path: /mnt/backup/kept
+            type: Directory

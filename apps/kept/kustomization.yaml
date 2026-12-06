@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kept
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+images:
+  - name: ghcr.io/keptinventory/kept
+    newTag: 1.14.7
+    digest: sha256:e346925dc007d16e2eaab91a20e1c5313734957acb54eeec456d40d5cf813ab3
+configMapGenerator:
+  - name: kept-config
+    literals:
+      - KEPT_PUBLIC_URL=https://kept.twin-barley.ts.net
+      - KEPT_PORT=8080
+      - KEPT_ROLE=all
+      - KEPT_STORAGE=local
+      - KEPT_SIGNUP_OPEN=false
+      - KEPT_TRUSTED_PROXIES=10.42.1.0/24
+      - KEPT_BACKUP_DIR=/backups
+      - KEPT_BACKUP_TIME=07:30
+      - KEPT_BACKUP_KEEP_DAILY=7
+      - KEPT_BACKUP_KEEP_WEEKLY=4
+      - KEPT_BACKUP_KEEP_MONTHLY=6
+  - name: kept-postgres-init
+    files:
+      - roles.sh=postgres-init.sh

@@ -61,3 +61,10 @@ The read-only question catalogue is included in `questionable:latest`; no
 persistent volume or secrets are needed. See
 [`apps/questionable/README.md`](apps/questionable/README.md) for setup and
 release details.
+
+## Kept
+
+Self-hosted home inventory configured for the tailnet at
+[kept.twin-barley.ts.net](https://kept.twin-barley.ts.net). Its pinned release,
+PostgreSQL database, persistent storage, encrypted backups, and deployment
+instructions are documented in [`apps/kept/README.md`](apps/kept/README.md).
