@@ -16,6 +16,28 @@ KUBE_CONTEXT="default"
 NAMESPACE="lira"
 DEPLOYMENT="lira"
 DEPLOY_IMAGE="lira:latest"
+DEPLOY_SECRETS=0
+
+usage() {
+    printf 'Usage: %s [--deploy-secrets|-s]\n' "${0##*/}"
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --deploy-secrets|-s)
+            DEPLOY_SECRETS=1
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            error "Unknown option: $1"
+            ;;
+    esac
+    shift
+done
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -145,7 +167,13 @@ docker save "$DEPLOY_IMAGE" | ssh "$K3S_NODE" "sudo k3s ctr images import -"
 success "Image imported into k3s"
 
 log "Applying manifests and restarting the deployment..."
-"$SCRIPT_DIR/deploy.sh" "$NAMESPACE"
+if [ "$DEPLOY_SECRETS" -eq 1 ]; then
+    "$SCRIPT_DIR/deploy.sh" "$NAMESPACE"
+else
+    kubectl config use-context "$KUBE_CONTEXT"
+    kubectl apply -f "$REPO_ROOT/apps/$NAMESPACE/namespace.yaml"
+    kubectl apply -k "$REPO_ROOT/apps/$NAMESPACE"
+fi
 kubectl rollout restart "deployment/$DEPLOYMENT" -n "$NAMESPACE"
 kubectl rollout status "deployment/$DEPLOYMENT" -n "$NAMESPACE" --timeout=120s
 success "Deployment rollout completed"
