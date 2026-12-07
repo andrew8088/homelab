@@ -1,10 +1,45 @@
 # Homelab K8s Apps
 
+## Cluster access
+
+This project manages the single-node K3s cluster `k3s-prod` at `192.168.0.30`.
+Use the local `~/.kube/config` with context `default`:
+
+```bash
+kubectl --context default get nodes -o wide
+kubectl --context default get pods --all-namespaces
+kubectl --context default auth can-i '*' '*' --all-namespaces
+```
+
+Read access and administrative control were verified on 2026-12-06, including
+pod logs, pod exec, and creating, updating, reading, and deleting a temporary
+ConfigMap. Credentials remain in the local kubeconfig.
+
+For node-level commands and local image imports, use the existing SSH alias `k`:
+
+```bash
+ssh k 'sudo -n k3s ctr version'
+K3S_NODE=k ./scripts/build-lira.sh
+```
+
+Release scripts default to `k3s-prod`, which currently does not resolve from this
+workstation; `K3S_NODE=k` selects the working SSH alias. See [AGENTS.md](AGENTS.md)
+for agent access instructions and [CLAUDE.md](CLAUDE.md) for deployment patterns.
+
 ## Host health
 
 The Proxmox host records temperatures, resource pressure, disk power-loss
 counters, and boot evidence. See the [shutdown investigation and recovery
 commands](docs/host-shutdown-investigation.md).
+
+## Recovery backups
+
+The initial application and cluster recovery backups use encrypted repositories
+on Backup and Vault, with full readback and isolated database restore checks.
+See [manual operation, scope, keys, and recovery](docs/manual-recovery-backups.md).
+The [2026-12-07 verification report](docs/backup-verification-2026-12-07.md)
+records the snapshots, restore checks, and remaining work.
+Bulk-file coverage and scheduling are separate follow-up work.
 
 ## Setup
 ```bash
