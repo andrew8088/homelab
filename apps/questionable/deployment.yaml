@@ -21,7 +21,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: questionable
-          image: questionable:latest
+          image: docker.io/library/questionable@sha256:64d8976b3cad2af7b99b7d05078d4f5ea231d372138597f56e9f75aff941cc75
           imagePullPolicy: Never
           ports:
             - name: http

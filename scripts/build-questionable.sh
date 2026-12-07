@@ -8,7 +8,7 @@ K3S_NODE="${K3S_NODE:-k3s-prod}"
 KUBE_CONTEXT="${KUBE_CONTEXT:-default}"
 IMAGE="questionable:latest"
 
-for command_name in docker kubectl node npm ssh; do
+for command_name in docker kubectl node npm python3 ssh; do
     command -v "$command_name" >/dev/null 2>&1 || {
         echo "Required command not found: $command_name" >&2
         exit 1
@@ -32,6 +32,10 @@ LOCAL_IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$IMAGE")"
 
 echo "Importing $IMAGE into $K3S_NODE..."
 docker save "$IMAGE" | ssh "$K3S_NODE" 'sudo k3s ctr images import -'
+python3 "$SCRIPT_DIR/pin-local-image.py" questionable --host "$K3S_NODE" \
+    --expected-image-id "$LOCAL_IMAGE_ID"
+PINNED_IMAGE="$(awk '$1 == "image:" && $2 ~ /^docker.io\/library\/questionable@sha256:/ {print $2}' "$REPO_ROOT/apps/questionable/deployment.yaml")"
+test -n "$PINNED_IMAGE"
 
 echo 'Applying Questionable manifests...'
 # This app has no secrets; do not invoke the 1Password sync.
@@ -44,7 +48,7 @@ POD_NAME="$(kubectl --context "$KUBE_CONTEXT" get pods -n questionable \
     -o jsonpath='{.items[-1].metadata.name}')"
 POD_IMAGE_ID="$(kubectl --context "$KUBE_CONTEXT" get pod "$POD_NAME" -n questionable \
     -o jsonpath='{.status.containerStatuses[?(@.name=="questionable")].imageID}')"
-if [ "$POD_IMAGE_ID" != "$LOCAL_IMAGE_ID" ]; then
+if [ "$POD_IMAGE_ID" != "$LOCAL_IMAGE_ID" ] && [ "$POD_IMAGE_ID" != "$PINNED_IMAGE" ]; then
     echo "Image mismatch: built $LOCAL_IMAGE_ID, running $POD_IMAGE_ID" >&2
     exit 1
 fi

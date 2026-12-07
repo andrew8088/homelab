@@ -15,7 +15,8 @@ spec:
     spec:
       containers:
       - name: freshrss
-        image: freshrss/freshrss:latest
+        image: freshrss/freshrss:latest@sha256:31b0acfcb8e11600aa6ce697ff8d9d7ea620c85d766e5e764f487b433d20d066
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 80
         env:

@@ -44,6 +44,7 @@ helm repo update tailscale >/dev/null
 
 echo "🚀 Installing/upgrading tailscale-operator..."
 helm upgrade --install tailscale-operator tailscale/tailscale-operator \
+    --version 1.96.5 \
     --namespace=tailscale \
     --create-namespace \
     --set-string oauth.clientId="$CLIENT_ID" \

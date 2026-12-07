@@ -103,6 +103,14 @@ metadata:
 
 ### Container Standards
 
+Use an explicit image digest (`repository:version@sha256:...`) and
+`imagePullPolicy: IfNotPresent` for registry images, including init containers
+and scheduled jobs. Resolve the digest from the reviewed running version when
+pinning an existing deployment; do not resolve a moving tag to a newer release.
+Local Bible, Lira, and Questionable images use digest references and `Never`;
+register their node aliases with `scripts/pin-local-image.py` after import.
+See [image pinning](docs/image-pinning.md) before updating or recovering images.
+
 1. **Resource Constraints** — all containers must have requests and limits.
 2. **Health Checks** — include both liveness and readiness probes.
 3. **Init Containers** — use for dependency waiting (e.g. `pg_isready` loop).

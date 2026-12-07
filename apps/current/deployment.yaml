@@ -17,7 +17,8 @@ spec:
     spec:
       initContainers:
       - name: prepare-data-directory
-        image: busybox:1.37
+        image: busybox:1.37@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
+        imagePullPolicy: IfNotPresent
         command: ["sh", "-c", "chown -R 1993:1993 /data"]
         volumeMounts:
         - name: app-data
@@ -31,6 +32,7 @@ spec:
             cpu: "50m"
       containers:
       - name: current
+        # Recovery gap: this local image is missing; no digest can be verified.
         image: current:latest
         imagePullPolicy: Never
         ports:

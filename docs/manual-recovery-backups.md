@@ -37,12 +37,14 @@ decrypted Kubernetes exports, or database contents in Git or Copyparty.
 
 ## Capture and verification
 
-**Do not run a new capture until applications using mutable Always-pull images
-have been pinned to their reviewed running digests or given an online backup
-method.** Scaling such an application down/up can pull a newer image. The helper
-now refuses that operation. The initial run discovered this after Calibre-Web,
-Copyparty, and Metabase pulled newer images; original recovery image references
-and an additional image archive are preserved in its recovery supplement.
+Applications were subsequently pinned to their running image digests; see the
+[image pinning procedure and exceptions](image-pinning.md). Scaling an
+application using mutable Always-pull images down/up can pull a newer image.
+The helper refuses that operation for both main and startup containers. The
+initial run discovered this after Calibre-Web, Copyparty, and Metabase pulled
+newer images; original recovery image references and an additional image archive
+are preserved in its recovery supplement. Recheck image policies before each
+capture, especially after deploying a new application.
 
 The node helper is installed at
 `/usr/local/lib/homelab-backup/manual-recovery-backup.py`. Use a new UTC run ID

@@ -54,7 +54,7 @@ require_command() {
     command -v "$1" >/dev/null 2>&1 || error "Required command not found: $1"
 }
 
-for command_name in docker git kubectl lsof node npm ps ssh; do
+for command_name in docker git kubectl lsof node npm ps python3 ssh; do
     require_command "$command_name"
 done
 
@@ -63,8 +63,8 @@ done
     error "lira-app package lock not found at $LIRA_APP_DIR/package-lock.json"
 [ -f "$LIRA_MANIFEST" ] || error "Lira deployment manifest not found at $LIRA_MANIFEST"
 
-grep -Eq '^[[:space:]]*image:[[:space:]]*lira:latest[[:space:]]*$' "$LIRA_MANIFEST" ||
-    error "Deployment manifest no longer uses $DEPLOY_IMAGE"
+grep -Eq '^[[:space:]]*image:[[:space:]]*(docker.io/library/)?lira(:latest|@sha256:[a-f0-9]{64})[[:space:]]*$' "$LIRA_MANIFEST" ||
+    error "Deployment manifest must reference the local Lira image"
 grep -Eq '^[[:space:]]*imagePullPolicy:[[:space:]]*Never[[:space:]]*$' "$LIRA_MANIFEST" ||
     error "Deployment manifest no longer uses imagePullPolicy: Never"
 
@@ -165,6 +165,10 @@ success "Built Lira $APP_VERSION as $DEPLOY_IMAGE ($LOCAL_IMAGE_ID)"
 log "Importing $DEPLOY_IMAGE into $K3S_NODE..."
 docker save "$DEPLOY_IMAGE" | ssh "$K3S_NODE" "sudo k3s ctr images import -"
 success "Image imported into k3s"
+python3 "$SCRIPT_DIR/pin-local-image.py" lira --host "$K3S_NODE" \
+    --expected-image-id "$LOCAL_IMAGE_ID"
+PINNED_IMAGE="$(awk '$1 == "image:" && $2 ~ /^docker.io\/library\/lira@sha256:/ {print $2}' "$LIRA_MANIFEST")"
+[ -n "$PINNED_IMAGE" ] || error "No verified Lira digest pin was written"
 
 log "Applying manifests and restarting the deployment..."
 if [ "$DEPLOY_SECRETS" -eq 1 ]; then
@@ -189,7 +193,7 @@ POD_IMAGE_ID="$(
     kubectl get pod "$POD_NAME" -n "$NAMESPACE" \
         -o jsonpath='{.status.containerStatuses[?(@.name=="lira")].imageID}'
 )"
-[ "$POD_IMAGE_ID" = "$LOCAL_IMAGE_ID" ] ||
+[ "$POD_IMAGE_ID" = "$LOCAL_IMAGE_ID" ] || [ "$POD_IMAGE_ID" = "$PINNED_IMAGE" ] ||
     error "Running image mismatch: built $LOCAL_IMAGE_ID, pod uses $POD_IMAGE_ID"
 success "Pod $POD_NAME is running the image that was just built"
 

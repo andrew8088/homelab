@@ -17,7 +17,8 @@ spec:
     spec:
       containers:
       - name: copyparty
-        image: copyparty/ac:latest
+        image: copyparty/ac:latest@sha256:ffcff10d6af531bc237ab09a2df6e591fb46bfd580366e956f8c964f138d2a1c
+        imagePullPolicy: IfNotPresent
         args:
         - "-a"
         - "andrew:$(COPYPARTY_PASSWORD)"

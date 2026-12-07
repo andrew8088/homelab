@@ -41,6 +41,10 @@ The [2026-12-07 verification report](docs/backup-verification-2026-12-07.md)
 records the snapshots, restore checks, and remaining work.
 Bulk-file coverage and scheduling are separate follow-up work.
 
+Application images are [pinned by digest](docs/image-pinning.md), including
+startup containers and scheduled-job templates. Local application release
+scripts update their verified digest pins after importing each new build.
+
 ## Setup
 ```bash
 make setup    # Create namespaces and secrets
@@ -71,16 +75,16 @@ Build, import, redeploy, and verify the latest Lira release:
 
 The script runs the Lira test suite, increments the app's minor version, builds
 for `linux/amd64`, commits the `package.json` and `package-lock.json` version
-bump, imports `lira:latest` into `k3s-prod`, restarts the deployment, and verifies
-the running image, `/healthz`, and Settings version. Override the defaults with
+bump, imports `lira:latest` into `k3s-prod`, pins the deployment to its digest,
+and verifies the running image, `/healthz`, and Settings version. Override the defaults with
 `LIRA_APP_DIR` or `K3S_NODE` when needed. The script refuses to release a dirty
 app worktree unless `ALLOW_DIRTY=1` is set explicitly; the package manifests
 must always start clean because their version bump is committed automatically.
 
 ## Bible
 
-Bible is a locally built Next.js application deployed from `bible:latest` with
-`imagePullPolicy: Never`, following the same local-image and Tailscale Ingress
+Bible is a locally built Next.js application deployed by a verified image digest
+with `imagePullPolicy: Never`, following the same local-image and Tailscale Ingress
 pattern as Lira. Its manifests, optional ESV secret contract, SQLite backup, and
 release commands are documented in [`apps/bible/README.md`](apps/bible/README.md).
 

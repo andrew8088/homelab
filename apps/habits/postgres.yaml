@@ -15,7 +15,8 @@ spec:
     spec:
       containers:
       - name: postgres
-        image: postgres:16
+        image: postgres:16@sha256:4215dcdd33f3e863e4a30e50f421f271c5a7d9d4374731d8d4c6a6d212dd973c
+        imagePullPolicy: IfNotPresent
         env:
         - name: POSTGRES_USER
           value: "postgres"

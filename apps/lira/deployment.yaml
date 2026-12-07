@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
       - name: lira
-        image: lira:latest
+        image: docker.io/library/lira@sha256:755bf8661a61e3fe0fe2dd2ea3c7824b9051b5984eeae1df4de099a346f2e2fa
         imagePullPolicy: Never
         ports:
         - containerPort: 3000

@@ -149,7 +149,8 @@ def paused(deployments):
             replicas = dep['spec'].get('replicas', 1)
             if replicas == 0 or dep.get('status', {}).get('readyReplicas', 0) == 0:
                 continue  # Preserve pre-existing unavailable workloads.
-            for container in dep['spec']['template']['spec']['containers']:
+            for container in (dep['spec']['template']['spec'].get('initContainers', []) +
+                              dep['spec']['template']['spec']['containers']):
                 if container.get('imagePullPolicy') == 'Always' and '@sha256:' not in container['image']:
                     raise RuntimeError(f'Refusing to restart mutable Always-pull image in {ns}/{name}; '
                                        'pin its running digest or use an online backup method first.')

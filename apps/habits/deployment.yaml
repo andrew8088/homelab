@@ -15,7 +15,8 @@ spec:
     spec:
       initContainers:
       - name: wait-for-postgres
-        image: postgres:16
+        image: postgres:16@sha256:4215dcdd33f3e863e4a30e50f421f271c5a7d9d4374731d8d4c6a6d212dd973c
+        imagePullPolicy: IfNotPresent
         command: ['sh', '-c']
         args:
         - |
@@ -25,7 +26,8 @@ spec:
           done
       containers:
       - name: metabase
-        image: metabase/metabase:latest
+        image: metabase/metabase:latest@sha256:2f8681f7bcb9e754a7f81d2c47c23ccfc31fb96dec1f3b31f733f99cfd112874
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3000
         env:

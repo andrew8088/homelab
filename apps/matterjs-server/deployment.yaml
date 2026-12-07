@@ -25,6 +25,7 @@ spec:
       initContainers:
       - name: data-permissions
         image: ghcr.io/matter-js/matterjs-server:1.6.0@sha256:9eb98c839d0b4b07f9230b96ad52de570f7f2a7c286c5992b4c04b6b26c08a3f
+        imagePullPolicy: IfNotPresent
         command: ["/bin/sh", "-ec", "chown 1000:1000 /data; chmod 0700 /data"]
         securityContext:
           runAsUser: 0
@@ -47,6 +48,7 @@ spec:
       containers:
       - name: matterjs-server
         image: ghcr.io/matter-js/matterjs-server:1.6.0@sha256:9eb98c839d0b4b07f9230b96ad52de570f7f2a7c286c5992b4c04b6b26c08a3f
+        imagePullPolicy: IfNotPresent
         env:
         - name: STORAGE_PATH
           value: /data

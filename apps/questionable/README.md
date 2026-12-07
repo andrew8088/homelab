@@ -24,10 +24,11 @@ cd /Users/andrew/code/homelab
 ```
 
 The script installs locked development dependencies, runs the default checks,
-builds `linux/amd64`, imports `questionable:latest` into `k3s-prod`, applies
-these manifests, and restarts the Deployment. It verifies the running image ID,
-both health endpoints, and a five-clue category from inside the pod. It does not
-change versions or create commits. Local source changes are included in the
+builds `linux/amd64`, imports `questionable:latest` into `k3s-prod`, updates the
+verified digest pin, applies these manifests, and restarts the Deployment. It
+verifies the running image ID, both health endpoints, and a five-clue category from inside the pod. It does not
+change application versions or create commits. Commit the updated homelab image
+pin with the release. Local source changes are included in the
 build; inspect them before releasing.
 
 Overrides: `QUESTIONABLE_APP_DIR`, `K3S_NODE`, and `KUBE_CONTEXT` (defaults:
@@ -36,8 +37,8 @@ every eligible node if the cluster expands beyond one node.
 
 ## Runtime
 
-One non-root container, port 3000, local image with `imagePullPolicy: Never`,
-ClusterIP Service, and Tailscale operator Ingress with short hostname
+One non-root container, port 3000, local image pinned by digest with
+`imagePullPolicy: Never`, ClusterIP Service, and Tailscale operator Ingress with short hostname
 `questionable`. The operator supplies the `twin-barley.ts.net` suffix and TLS.
 Access is restricted by the existing tailnet controls; the app has no sign-in.
 
@@ -58,7 +59,7 @@ To apply configuration alone without rebuilding or syncing secrets:
 kubectl --context default apply -k apps/questionable
 ```
 
-Reusing the `:latest` tag requires an explicit rollout restart after importing
-a new image. Preserve an older image under another tag before a later release
-if image rollback is required; deployment history alone cannot recover a
-previous image behind a mutable tag.
+Importing a new `:latest` image alone leaves the pinned Deployment unchanged.
+The release script registers a verified digest alias and updates the manifest.
+Preserve older images or their backup archives so earlier digest pins remain
+available for rollback and recovery.

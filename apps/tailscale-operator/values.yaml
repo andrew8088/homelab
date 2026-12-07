@@ -1,9 +1,14 @@
 operatorConfig:
+  image:
+    digest: sha256:7ea50edd505a7e5502f9f424e7d1670151ea97cc0e2d2b7c1772c53a158434a3
+    pullPolicy: IfNotPresent
   hostname: "k3s-operator"
   defaultTags:
     - "tag:k8s"
 
 proxyConfig:
+  image:
+    digest: sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6
   defaultTags: "tag:k8s"
 
 apiServerProxyConfig:

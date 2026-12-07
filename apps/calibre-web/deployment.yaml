@@ -15,7 +15,8 @@ spec:
     spec:
       containers:
       - name: calibre-web
-        image: lscr.io/linuxserver/calibre-web:latest
+        image: lscr.io/linuxserver/calibre-web:latest@sha256:1b7f45f085134ffef3e64213a0a63d4f904919ea5c45bb556be5287ee6fa9134
+        imagePullPolicy: IfNotPresent
         env:
         - name: PUID
           value: "1000"

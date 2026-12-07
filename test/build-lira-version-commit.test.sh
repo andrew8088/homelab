@@ -9,8 +9,13 @@ trap cleanup EXIT
 
 FAKE_BIN="$TEST_TMP_DIR/bin"
 FAKE_LIRA_APP="$TEST_TMP_DIR/lira-app"
+FAKE_REPO="$TEST_TMP_DIR/homelab"
 BUILD_OUTPUT="$TEST_TMP_DIR/build-output"
 mkdir -p "$FAKE_BIN" "$FAKE_LIRA_APP"
+mkdir -p "$FAKE_REPO/scripts" "$FAKE_REPO/apps/lira"
+cp "$(dirname "$0")/../scripts/build-lira.sh" "$FAKE_REPO/scripts/"
+cp "$(dirname "$0")/../scripts/pin-local-image.py" "$FAKE_REPO/scripts/"
+cp "$(dirname "$0")/../apps/lira/deployment.yaml" "$FAKE_REPO/apps/lira/"
 
 printf '{"name":"lira-app","version":"1.2.3"}\n' >"$FAKE_LIRA_APP/package.json"
 printf '{"name":"lira-app","version":"1.2.3","lockfileVersion":3,"packages":{"":{"name":"lira-app","version":"1.2.3"}}}\n' \
@@ -41,7 +46,7 @@ printf '%s\n' \
     '#!/bin/sh' \
     'if [ "$1" = "info" ] || [ "$1" = "tag" ]; then exit 0; fi' \
     'if [ "$1 $2" = "image inspect" ]; then' \
-    '    case "$*" in *"--format"*) printf "sha256:test-image\n" ;; esac' \
+    '    case "$*" in *"--format"*) printf "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n" ;; esac' \
     '    exit 0' \
     'fi' \
     'if [ "$1" = "save" ]; then printf "fake image\n"; exit 0; fi' \
@@ -51,12 +56,20 @@ printf '%s\n' \
     '#!/bin/sh' \
     'case "$*" in' \
     '    *"get pods"*) printf "lira-test-pod" ;;' \
-    '    *"get pod lira-test-pod"*) printf "sha256:test-image" ;;' \
+    '    *"get pod lira-test-pod"*) printf "docker.io/library/lira@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ;;' \
     '    *"exec "*"lira-test-pod"*) printf '\''{"health":{"status":"ok"},"version":"1.3.0"}\n'\'' ;;' \
     'esac' \
     'exit 0' >"$FAKE_BIN/kubectl"
 
-printf '#!/bin/sh\ncat >/dev/null\nexit 0\n' >"$FAKE_BIN/ssh"
+cat >"$FAKE_BIN/ssh" <<'SH'
+#!/bin/sh
+case "$*" in
+    *"sudo -n python3 -c"*)
+        printf '%s\n' '{"reference":"docker.io/library/lira@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","image_id":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        ;;
+    *) cat >/dev/null ;;
+esac
+SH
 printf '#!/bin/sh\nprintf "ID TITLE\\n"\n' >"$FAKE_BIN/op"
 chmod +x "$FAKE_BIN/npm" "$FAKE_BIN/docker" "$FAKE_BIN/kubectl" "$FAKE_BIN/ssh" "$FAKE_BIN/op"
 
@@ -64,7 +77,7 @@ PATH="$FAKE_BIN:$PATH" \
     ALLOW_DIRTY=1 \
     LIRA_APP_DIR="$FAKE_LIRA_APP" \
     K3S_NODE="test-k3s-node" \
-    "$(dirname "$0")/../scripts/build-lira.sh" >"$BUILD_OUTPUT" 2>&1
+    "$FAKE_REPO/scripts/build-lira.sh" >"$BUILD_OUTPUT" 2>&1
 
 if [ "$(git -C "$FAKE_LIRA_APP" log -1 --format=%s)" != "Bump version to 1.3.0" ]; then
     echo "Expected the package version bump commit" >&2

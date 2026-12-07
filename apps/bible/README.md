@@ -19,7 +19,10 @@ cd /Users/andrew/code/bible
 npm run check
 npm run test:e2e
 docker build --platform linux/amd64 -t bible:latest .
-docker save bible:latest | ssh k3s-prod "sudo k3s ctr images import -"
+docker save bible:latest | ssh k "sudo k3s ctr images import -"
+IMAGE_ID="$(docker image inspect --format '{{.Id}}' bible:latest)"
+python3 /Users/andrew/code/homelab/scripts/pin-local-image.py bible \
+  --host k --expected-image-id "$IMAGE_ID"
 ```
 
 Then apply the manifests and force a rollout:
@@ -31,10 +34,10 @@ kubectl rollout restart deployment/bible -n bible
 kubectl rollout status deployment/bible -n bible --timeout=120s
 ```
 
-The explicit restart is required after importing a new local `bible:latest`;
-`kubectl apply` alone does not replace an already-running `:latest` image. The
-deployment uses `imagePullPolicy: Never`, so it cannot silently pull a different
-image from a registry.
+The helper verifies the imported image and updates the deployment to its exact
+digest before applying it. Keep this manifest change with the release. The
+deployment uses `imagePullPolicy: Never`; the digest reference must be registered
+on the node, including when recovering its image archive from backup.
 
 Verify both probes after the rollout:
 
