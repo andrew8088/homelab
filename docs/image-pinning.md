@@ -69,8 +69,8 @@ pre-rollout versions, including Lira.
 The Tailscale operator is Ready and all 14 generated proxy StatefulSets have
 pinned images. Three proxies were unready before and after this work:
 `ts-freshrss-n9n27-0`, `ts-habits-cgv9b-0`, and
-`ts-postgres-tailscale-z55hl-0`. These existing availability issues need separate
-investigation; pinning did not introduce additional unavailable proxies.
+`ts-postgres-tailscale-z55hl-0`. FreshRSS and Habits were retired on
+2026-12-09.
 
 Validation included rendering every application, server-side validation of all
 image patches, the Lira release tests, local-image verification/refusal tests,

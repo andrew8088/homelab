@@ -31,6 +31,10 @@ sets omit their logical exports. Any existing native dumps under
 the Copyparty bulk-file backup. Retirement stopped the native backup job and
 the job that mirrored Lira's SQLite data into Habits.
 
+FreshRSS was retired on 2026-12-09. Its data remains on `k3s-prod` at
+`/mnt/primary/k3s-storage/freshrss-data` and falls outside new app recovery
+sets. Existing recovery points containing FreshRSS follow normal retention.
+
 Redis/Valkey queues and caches are excluded from durable recovery coverage.
 New deployments must be checked for volume coverage and digest pinning before
 relying on this policy.
@@ -326,11 +330,13 @@ clean-VM rehearsal and the evidence required for future runs.
    script starts only PostgreSQL until roles, extensions and table counts
    match, then checks client startup. Run
    `rehearsal-check-apps.py UUID GROUP` for each remaining protected
-   application group. Matter's local test binds to the guest's dummy network
-   interface. Check each group's exit status and HTTP result. Keep Current held
-   when testing a recovery point from before its retirement. Bulk mount paths
-   excluded from the encrypted set use empty fixtures. Full plaintext
-   verification uses the independent Backup and Vault readback.
+   application group in the selected recovery set, including FreshRSS for
+   pre-retirement snapshots that contain it. Matter's local test binds to the
+   guest's dummy network interface. Check each group's exit status and HTTP
+   result. Keep Current held when testing a recovery point from before its
+   retirement. Bulk mount paths excluded from the encrypted set use empty
+   fixtures. Full plaintext verification uses the independent Backup and Vault
+   readback.
 7. Save only aggregate recovery evidence outside the disposable guest. Stop
    the guest, restore VM201 to the original memory target and verify both
    QEMU's balloon telemetry and production readiness. Remove only the
