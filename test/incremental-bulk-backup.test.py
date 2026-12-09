@@ -130,6 +130,15 @@ class Incremental(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'overwrite'):
             self.snapshot('20261208T140000Z').execute()
 
+    def test_existing_incomplete_progress_is_preserved(self):
+        snapshot = self.snapshot()
+        snapshot.partial.mkdir()
+        progress = snapshot.partial / 'progress.json'
+        progress.write_text('original evidence')
+        with self.assertRaisesRegex(RuntimeError, 'overwrite'):
+            snapshot.execute()
+        self.assertEqual(progress.read_text(), 'original evidence')
+
     def test_run_identifier_cannot_escape_destination(self):
         with self.assertRaises(RuntimeError):self.snapshot('../elsewhere')
 
@@ -191,6 +200,58 @@ class Incremental(unittest.TestCase):
             result=copy2.execute();self.assertEqual(result['copied_files'],0);self.assertEqual(result['linked_files'],5)
             self.assertNotEqual((copy2.final/'data/files/document').stat().st_ino,(second.final/'data/files/document').stat().st_ino)
         finally:registry.close()
+
+    def interrupted_vault_seed(self):
+        vault = self.destination.parent / 'vault'
+        vault_state = self.destination.parent / 'vault-state'
+        vault.mkdir()
+        vault_state.mkdir()
+        registry = fs.Integrity(self.state / 'integrity.sqlite')
+        self.addCleanup(registry.close)
+        interrupted = bulk.Snapshot('20261208T160000Z', self.first.final / 'data', vault, vault_state,
+                                    trusted_source=self.previous, source_integrity=registry, reserve=0)
+        interrupted.initialize()
+        for paths in interrupted.groups:
+            if any(name in paths for name in ['files/document', 'files/other']):
+                interrupted.copy_group(paths)
+        (interrupted.data / 'files/other').write_bytes(b's')
+        interrupted.progress('failed')
+        interrupted.integrity.close()
+        retry = bulk.Snapshot('20261208T160100Z', self.first.final / 'data', vault, vault_state,
+                              trusted_source=self.previous, source_integrity=registry, reserve=0,
+                              reuse_incomplete=interrupted.run)
+        return interrupted, retry
+
+    def test_vault_retry_reuses_complete_files_and_reads_every_distinct_inode(self):
+        interrupted, retry = self.interrupted_vault_seed()
+        result = retry.execute()
+        self.assertEqual(result['reused_incomplete_files'], 2)
+        self.assertEqual(result['reused_incomplete_bytes'], len(b'document'))
+        self.assertEqual(result['copied_files'], 3)
+        self.assertEqual(result['verification']['fresh_destination_read_inodes'], 4)
+        self.assertEqual(result['verification']['fresh_destination_read_bytes'], len(b'documenthiddensamesame'))
+        self.assertEqual((retry.final / 'data/files/document').stat().st_ino,
+                         (interrupted.data / 'files/document').stat().st_ino)
+        self.assertEqual((retry.final / 'data/files/other').read_bytes(), b'same')
+        self.assertEqual((interrupted.data / 'files/other').read_bytes(), b's')
+        self.assertFalse((interrupted.partial / 'COMPLETE.json').exists())
+
+    def test_vault_retry_rejects_corruption_even_with_matching_metadata(self):
+        interrupted, retry = self.interrupted_vault_seed()
+        candidate = interrupted.data / 'files/document'
+        before = candidate.stat()
+        candidate.write_bytes(b'corrupt!')
+        os.utime(candidate, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with self.assertRaisesRegex(RuntimeError, 'content mismatch'):
+            retry.execute()
+        self.assertFalse(retry.final.exists())
+
+    def test_vault_retry_rejects_a_failed_tree_from_a_different_source(self):
+        interrupted, retry = self.interrupted_vault_seed()
+        interrupted.progress('failed', sources=['different'])
+        with self.assertRaisesRegex(RuntimeError, 'different source'):
+            retry.execute()
+        self.assertFalse(retry.final.exists())
 
 
 unittest.main(buffer=True)

@@ -58,8 +58,16 @@ invocation through Bash restored RAM and verified the live balloon target.
 The runbook now specifies interpreter invocation for the watchdog. VM102,
 its volumes and the associated rehearsal media were removed.
 
-The first dedicated Vault sync is running in `homelab-vault-first-sync.service`.
-It will restore the copied encrypted snapshot for independent verification
-before publishing plaintext bulk data. The bulk point requires full
-destination readback. Schedules and retention remain disabled pending the
-Vault completion receipt.
+## Vault seed
+
+Vault independently restored the encrypted app copy for run `20261208T205231Z`.
+The receipt recorded 14,549 matching file and metadata entries, 31 SQLite
+checks and seven PostgreSQL archive checks.
+
+The first plaintext attempt, `20261209T004006Z`, was interrupted after copying
+3.35 TB and before destination readback. A later attempt could not fit a fresh
+copy with the required reserve. The original incomplete tree was preserved.
+The Vault-only retry can reuse whole matching files from that tree and copies
+missing or unfinished files. Publication requires a fresh readback against
+the verified Backup manifest for every distinct destination file. Schedules
+and retention remain disabled pending the overall Vault completion receipt.

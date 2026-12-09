@@ -75,12 +75,13 @@ def latest_snapshot(destination):
 
 class Snapshot:
     def __init__(self, run, source=SOURCE, destination=DESTINATION, state=STATE, previous=None,
-                 trusted_source=None, source_integrity=None, reserve=RESERVE):
+                 trusted_source=None, source_integrity=None, reserve=RESERVE, reuse_incomplete=None):
         fs.require(re.fullmatch(r'\d{8}T\d{6}Z', run), 'Invalid run identifier')
         self.run, self.source, self.destination, self.state_root = run, source, destination, state
         self.previous, self.trusted_source = previous, trusted_source
         self.source_integrity = source_integrity
         self.reserve = reserve
+        self.reuse_incomplete = reuse_incomplete
         self.partial = destination / ('.incomplete-' + run)
         self.final = destination / run
         self.data = self.partial / 'data'
@@ -92,6 +93,7 @@ class Snapshot:
         self.copy_hashes = {}
         self.target_groups = {}
         self.baseline_used = {}
+        self.created_partial = False
 
     def progress(self, phase, **values):
         self.state.update(phase=phase, updated_utc=utc(), **values)
@@ -111,6 +113,7 @@ class Snapshot:
             fs.require(root.is_dir() and not root.is_symlink() and root.resolve() == root, 'Unsafe root')
         self.devices = {root: root.stat().st_dev for root in [self.source, self.destination, self.state_root]}
         self.partial.mkdir(mode=0o700)
+        self.created_partial = True
         self.data.mkdir(mode=0o700)
         self.integrity = fs.Integrity(self.state_root / 'integrity.sqlite')
         self.progress('inventory')
@@ -119,6 +122,9 @@ class Snapshot:
             source_manifest = self.trusted_source['manifest']
             fs.require(set(source_manifest) == set(self.initial), 'Trusted source path set differs')
             fs.require(all(row['metadata'] == source_manifest[p]['metadata'] for p, row in self.initial.items()), 'Trusted source metadata differs')
+        self.incomplete_inventory = {}
+        if self.reuse_incomplete is not None:
+            self.inventory_incomplete()
         groups = collections.defaultdict(list)
         for path, row in self.initial.items():
             if row['metadata']['type'] == 'file':
@@ -131,6 +137,14 @@ class Snapshot:
             first = paths[0]
             row = self.initial[first]
             candidate = None
+            for name in paths:
+                entry = self.incomplete_inventory.get(name)
+                if entry and entry['metadata'] == row['metadata']:
+                    inode = tuple(entry['signature'][:2])
+                    if inode not in used_previous_inodes:
+                        used_previous_inodes[inode] = index
+                        candidate = name
+                        break
             if self.previous:
                 for name in paths:
                     previous = self.previous['manifest'].get(name)
@@ -166,6 +180,27 @@ class Snapshot:
                     os.mkdir(PurePosixPath(path).name, 0o700, dir_fd=parent)
         self.integrity.commit()
 
+    def inventory_incomplete(self):
+        run = self.reuse_incomplete
+        fs.require(re.fullmatch(r'\d{8}T\d{6}Z', run) and run != self.run,
+                   'A distinct incomplete run identifier is required')
+        fs.require(self.trusted_source and self.previous is None, 'Incomplete reuse is only for the first Vault seed')
+        root = self.destination / ('.incomplete-' + run)
+        data = root / 'data'
+        progress = root / 'progress.json'
+        fs.require(root.resolve() == root and data.resolve() == data and root.is_dir() and data.is_dir()
+                   and data.stat().st_dev == self.destination.stat().st_dev,
+                   'Unsafe incomplete Vault tree')
+        fs.require(not (root / 'COMPLETE.json').exists() and progress.is_file() and not progress.is_symlink(),
+                   'Expected an unpublished Vault seed with progress')
+        proof = json.loads(progress.read_bytes())
+        fs.require(proof.get('run') == run and proof.get('phase') == 'failed' and proof.get('plaintext') is True
+                   and proof.get('destination') == str(self.destination / run)
+                   and proof.get('sources') == self.state['sources'], 'Failed Vault seed came from a different source')
+        self.incomplete_data = data
+        self.incomplete_inventory = fs.scan(data, NAMES)
+        self.state.update(reused_incomplete_run=run, reused_incomplete_files=0, reused_incomplete_bytes=0)
+
     def check_source(self, path, fd, parent, leaf):
         sig, md = fs.inspect(fd, parent, leaf)
         if sig != self.initial[path]['signature'] or md != self.initial[path]['metadata']:
@@ -196,7 +231,7 @@ class Snapshot:
                     before = fs.signature(os.fstat(old_fd))
                     self.link_current(first, name)
                     self.integrity.controlled(old_fd, before, expected['metadata'], expected['sha256'])
-                self.target_groups[first] = {'paths': paths, 'sha256': expected['sha256'], 'copied': False}
+                self.target_groups[first] = {'paths': paths, 'sha256': expected['sha256'], 'readback': False}
                 self.baseline_used[candidate] = expected
                 self.state['linked_files'] += len(paths)
             self.check_source(first, source_fd, source_parent, source_name)
@@ -206,6 +241,24 @@ class Snapshot:
             with fs.directory(self.data, str(PurePosixPath(name).parent)) as target_parent:
                 os.link(PurePosixPath(first).name, PurePosixPath(name).name,
                         src_dir_fd=source_parent, dst_dir_fd=target_parent, follow_symlinks=False)
+
+    def link_incomplete(self, paths, candidate):
+        first = paths[0]
+        entry = self.incomplete_inventory[candidate]
+        path = PurePosixPath(first)
+        with fs.regular(self.incomplete_data, candidate) as (fd, old_parent, leaf):
+            sig, md = fs.inspect(fd, old_parent, leaf)
+            fs.require(sig == entry['signature'] and md == entry['metadata'], 'Incomplete Vault file changed')
+            with fs.directory(self.data, str(path.parent)) as parent:
+                os.link(leaf, path.name, src_dir_fd=old_parent, dst_dir_fd=parent, follow_symlinks=False)
+                linked = fs.signature(os.stat(path.name, dir_fd=parent, follow_symlinks=False))
+                fs.require(linked == fs.signature(os.fstat(fd)), 'Incomplete Vault link changed identity')
+        for name in paths[1:]:
+            self.link_current(first, name)
+        self.target_groups[first] = {'paths': paths, 'sha256': self.trusted_source['manifest'][first]['sha256'],
+                                     'readback': True}
+        self.state['reused_incomplete_files'] += len(paths)
+        self.state['reused_incomplete_bytes'] += md['size']
 
     def copy_group(self, paths):
         first = paths[0]
@@ -242,7 +295,7 @@ class Snapshot:
             fs.require(sha == self.trusted_source['manifest'][first]['sha256'], 'Trusted source data differs from its manifest')
         for name in paths[1:]:
             self.link_current(first, name)
-        self.target_groups[first] = {'paths': paths, 'sha256': sha, 'copied': True}
+        self.target_groups[first] = {'paths': paths, 'sha256': sha, 'readback': True}
         self.state['copied_files'] += len(paths)
 
     def copy_symlinks(self):
@@ -280,10 +333,12 @@ class Snapshot:
     def build(self):
         self.progress('building-new-snapshot', groups_total=len(self.group_plan), groups_done=0)
         for index, (paths, candidate) in enumerate(self.group_plan, 1):
-            if candidate is not None:
-                self.link_previous(paths, candidate)
-            else:
+            if candidate is None:
                 self.copy_group(paths)
+            elif self.reuse_incomplete is not None:
+                self.link_incomplete(paths, candidate)
+            else:
+                self.link_previous(paths, candidate)
             if time.monotonic() - self.last_progress > 15 or index == len(self.group_plan):
                 self.integrity.commit()
                 self.check_space()
@@ -304,14 +359,16 @@ class Snapshot:
                 fs.require(source_groups.setdefault(a, b) == b and target_groups.setdefault(b, a) == a, 'Hard-link relationships differ')
         hashes = {}
         readback_bytes = 0
+        readback_inodes = 0
         for first, group in self.target_groups.items():
             row = destination[first]
             with fs.regular(self.data, first) as (fd, parent, leaf):
                 sig, md = fs.inspect(fd, parent, leaf)
                 fs.require(sig == row['signature'] and md == self.initial[first]['metadata'], 'Destination changed during verification')
-                if group['copied']:
+                if group['readback']:
                     fs.require(fs.digest_fd(fd, sig, cold=True) == group['sha256'], 'Copied file content mismatch')
                     readback_bytes += row['metadata']['size']
+                    readback_inodes += 1
                     self.integrity.remember(sig, md, group['sha256'])
                 else:
                     self.integrity.certify(fd, parent, leaf, md, group['sha256'])
@@ -320,8 +377,11 @@ class Snapshot:
                 hashes[name] = group['sha256']
             if time.monotonic() - self.last_progress > 15:
                 self.integrity.commit()
-                self.progress('verifying-new-snapshot', verified_files=len(hashes), fresh_destination_read_bytes=readback_bytes)
+                self.progress('verifying-new-snapshot', verified_files=len(hashes),
+                              fresh_destination_read_bytes=readback_bytes, fresh_destination_read_inodes=readback_inodes)
         self.integrity.commit()
+        if self.reuse_incomplete is not None:
+            fs.require(readback_inodes == len(self.groups), 'Incomplete seed retry did not read back every distinct file')
         self.progress('final-consistency-check')
         if fs.scan(self.source, NAMES) != self.initial:
             raise fs.Changed('Source tree changed; snapshot remains incomplete')
@@ -353,14 +413,13 @@ class Snapshot:
         return {'files': len(hashes), 'bytes': sum(r['metadata'].get('size', 0) for r in self.initial.values()),
                 'entries': len(self.initial), 'manifest_sha256': fs.digest_file(self.partial / 'file-manifest.jsonl'),
                 'content_hash': 'SHA-256', 'fresh_destination_read_bytes': readback_bytes,
+                'fresh_destination_read_inodes': readback_inodes,
                 'reused_file_hashes_inherited_from_verified_snapshot': True,
                 'metadata_checked': ['type', 'mode', 'uid', 'gid', 'mtime_ns', 'size', 'xattrs/ACLs', 'symlink targets', 'hard-link relationships']}
 
     def execute(self):
-        initialized = False
         try:
             self.initialize()
-            initialized = True
             self.build()
             verified = self.verify()
             shutil.copy2(__file__, self.partial / 'snapshot-tool.py')
@@ -380,7 +439,7 @@ class Snapshot:
             print('SNAPSHOT_COMPLETE ' + json.dumps(result), flush=True)
             return result
         except BaseException as error:
-            if self.partial.is_dir():
+            if self.created_partial and self.partial.is_dir():
                 self.progress('failed', error=str(error))
             raise
         finally:

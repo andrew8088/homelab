@@ -110,9 +110,15 @@ This is a stable live-file capture window, not an atomic database snapshot.
 Progress is in `.incomplete-RUN/progress.json`; only published `RUN/COMPLETE.json`
 with `passed: true` is a successful bulk backup. Failed/partial new incremental
 runs require review; they are never silently overwritten or counted for
-retention. Unlike the original one-time rsync tool, the incremental tool does
-not yet support resuming partially copied files. Retry with a new run ID after
-reviewing the failed tree and free space; preserve it until cleanup is approved.
+retention. The incremental tool does not resume partially copied files.
+Retry with a new run ID after reviewing the failed tree and free space.
+For the first plaintext Vault seed, use
+`homelab-backup vault --reuse-incomplete FAILED_RUN` when the failed run
+used the same verified Backup snapshot. This retry creates a fresh work tree,
+hard-links whole files whose metadata matches, copies missing or unfinished
+files, and independently reads back every distinct destination inode against
+the sealed Backup manifest. A mismatch prevents publication. Treat the
+preserved failed tree as read-only because the retry can share its inodes.
 
 ## Verification and retention gates
 

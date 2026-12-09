@@ -426,7 +426,7 @@ def bulk_backup(run):
     return result
 
 
-def vault_sync(run):
+def vault_sync(run, reuse_incomplete=None):
     capacity('vault')
     records = app_records()
     fs.require(records, 'No verified automated app snapshot to copy')
@@ -451,7 +451,8 @@ def vault_sync(run):
     registry = fs.Integrity(STATE / 'integrity.sqlite')
     try:
         result = bulk.Snapshot(run, trusted['path'] / 'data', destination, state,
-                               bulk.latest_snapshot(destination), trusted, registry).execute()
+                               bulk.latest_snapshot(destination), trusted, registry,
+                               reuse_incomplete=reuse_incomplete).execute()
     finally:
         registry.close()
     write(STATE / 'owned-vault-bulk' / (run + '.json'), {'passed': True, 'run': run,
@@ -710,11 +711,15 @@ def main():
     parser.add_argument('--scheduled', action='store_true')
     parser.add_argument('--finish-captured', action='store_true', help='For app only: package a reviewed completed capture without pausing apps again')
     parser.add_argument('--reuse-restored', action='store_true', help='For verify-app only: rehash the existing private restore against its authenticated snapshot manifest')
+    parser.add_argument('--reuse-incomplete', metavar='RUN',
+                        help='For the first Vault seed: reuse whole files from the specified failed run after full readback')
     parser.add_argument('--execute', action='store_true', help='Apply gated retention; default is a read-only plan')
     parser.add_argument('--destination', choices=['backup', 'vault'], default='backup')
     args = parser.parse_args()
     fs.require(not args.finish_captured or args.operation == 'app', '--finish-captured is only valid with app')
     fs.require(not args.reuse_restored or args.operation == 'verify-app', '--reuse-restored is only valid with verify-app')
+    fs.require(args.reuse_incomplete is None or (args.operation == 'vault' and
+               re.fullmatch(r'\d{8}T\d{6}Z', args.reuse_incomplete)), '--reuse-incomplete requires a Vault run identifier')
     fs.require(os.geteuid() == 0, 'Run on k3s-prod as root')
     os.umask(0o077)
     LOCAL.mkdir(mode=0o700, exist_ok=True)
@@ -772,7 +777,7 @@ def main():
                 bulk_backup(run)
         elif args.operation == 'vault':
             with monitored('vault'):
-                vault_sync(run)
+                vault_sync(run, args.reuse_incomplete)
             if retention_enabled() and verification_health(destination='vault'):
                 retention(True, 'vault')
         elif args.operation == 'scrub':
