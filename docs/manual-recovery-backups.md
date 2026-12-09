@@ -1,5 +1,8 @@
 # Manual recovery backups
 
+This describes the initial manual procedure. For the approved recurring
+workflow and its activation status, use the [automation runbook](automated-backups.md).
+
 This is the initial application/cluster recovery backup, not the full bulk-file
 backup. There are no new timers, retention policies, pruning jobs, or automatic
 drive disconnection. Existing backups and Vault files remain untouched.

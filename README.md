@@ -34,12 +34,20 @@ commands](docs/host-shutdown-investigation.md).
 
 ## Recovery backups
 
+The [backup automation runbook](docs/automated-backups.md) describes nightly
+encrypted recovery sets, incremental plaintext files, offline Vault copies,
+restore checks, alerts and guarded retention. New schedules remain disabled
+until the validation and notification gates pass. The [automation validation
+report](docs/backup-automation-validation.md) tracks completed trials and live
+acceptance checks.
+
 The initial application and cluster recovery backups use encrypted repositories
 on Backup and Vault, with full readback and isolated database restore checks.
 See [manual operation, scope, keys, and recovery](docs/manual-recovery-backups.md).
 The [2026-12-07 verification report](docs/backup-verification-2026-12-07.md)
 records the snapshots, restore checks, and remaining work.
-Bulk-file coverage and scheduling are separate follow-up work.
+The [manual plaintext bulk snapshot](docs/plaintext-bulk-backups.md) covers
+Copyparty's files, audiobooks, and ebooks separately.
 
 Application images are [pinned by digest](docs/image-pinning.md), including
 startup containers and scheduled-job templates. Local application release

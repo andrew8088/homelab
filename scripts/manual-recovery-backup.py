@@ -18,12 +18,14 @@ import signal
 import sqlite3
 import stat
 import subprocess
+import tempfile
 import time
 
 PRIMARY = Path('/mnt/primary/k3s-storage')
 STAGING = Path('/mnt/primary/.homelab-backup-staging')
 VERIFY = Path('/mnt/primary/.homelab-backup-verification')
 REPORTS = Path('/mnt/backup/homelab-backup-reports')
+JOURNALS = Path('/var/lib/homelab-backup/recovery')
 KEYS = Path('/etc/homelab-backup')
 RUN_ID = ''
 UUIDS = {'/mnt/primary': 'd086f758-5c91-41d4-84a6-0aa7d89a411d',
@@ -62,12 +64,40 @@ def command(args, output=None, timeout=600):
 def write_json(path, data):
     path = Path(path)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + '\n')
-    path.chmod(0o600)
+    temporary = path.with_name(path.name + '.tmp')
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        json.dump(data, stream, indent=2)
+        stream.write('\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def read_json(path):
     return json.loads(Path(path).read_text())
+
+
+def reports_available():
+    if not os.path.ismount('/mnt/backup'):
+        return False
+    observed = subprocess.run(['findmnt', '-rn', '-o', 'UUID', '--target', '/mnt/backup'],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return observed.returncode == 0 and observed.stdout.strip() == UUIDS['/mnt/backup']
+
+
+def save_pause_state(run, records):
+    # The OS-disk copy is authoritative, so a missing Backup drive cannot leave
+    # applications permanently paused after a reboot or storage failure.
+    write_json(JOURNALS / (run + '-paused.json'), records)
+    if reports_available():
+        write_json(REPORTS / (run + '-paused.json'), records)
 
 
 def preflight(vault=False):
@@ -139,22 +169,26 @@ def pg_files(namespace, deployment, sources):
 @contextlib.contextmanager
 def paused(deployments):
     resumed = []
-    journal = REPORTS / (RUN_ID + '-paused.json')
     def save_paused():
-        write_json(journal, [{'namespace': ns, 'deployment': name, 'replicas': replicas}
-                             for ns, name, replicas in resumed])
+        save_pause_state(RUN_ID, resumed)
     try:
         for dep in deployments:
             ns, name = dep['metadata']['namespace'], dep['metadata']['name']
             replicas = dep['spec'].get('replicas', 1)
             if replicas == 0 or dep.get('status', {}).get('readyReplicas', 0) == 0:
                 continue  # Preserve pre-existing unavailable workloads.
+            fingerprint = deployment_fingerprint(dep)
+            live = json.loads(command(K + ['get', '-n', ns, 'deployment/' + name, '-o', 'json']))
+            if deployment_fingerprint(live) != fingerprint or live['spec'].get('replicas', 1) != replicas:
+                raise RuntimeError('Deployment changed since capture inventory; refusing pause')
             for container in (dep['spec']['template']['spec'].get('initContainers', []) +
                               dep['spec']['template']['spec']['containers']):
-                if container.get('imagePullPolicy') == 'Always' and '@sha256:' not in container['image']:
-                    raise RuntimeError(f'Refusing to restart mutable Always-pull image in {ns}/{name}; '
+                if '@sha256:' not in container['image']:
+                    raise RuntimeError(f'Refusing to restart an unpinned image in {ns}/{name}; '
                                        'pin its running digest or use an online backup method first.')
-            resumed.append((ns, name, replicas))
+            record = {'namespace': ns, 'deployment': name, 'replicas': replicas,
+                      **fingerprint, 'paused_utc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            resumed.append(record)
             save_paused()
             log(f'Pausing {ns}/{name} for consistent capture')
             command(K + ['scale', '-n', ns, 'deployment/' + name, '--replicas=0'])
@@ -170,17 +204,76 @@ def paused(deployments):
         yield
     finally:
         failures = []
-        for ns, name, replicas in list(reversed(resumed)):
+        for record in list(reversed(resumed)):
+            ns, name, replicas = record['namespace'], record['deployment'], record['replicas']
             try:
+                live = json.loads(command(K + ['get', '-n', ns, 'deployment/' + name, '-o', 'json']))
+                if deployment_fingerprint(live) != {key: record[key] for key in ['uid', 'template_sha256']}:
+                    raise RuntimeError('Deployment identity/template changed; automatic replica restoration refused')
+                if live['spec'].get('replicas', 1) not in [0, replicas]:
+                    raise RuntimeError('Deployment replica intent changed; automatic restoration refused')
                 command(K + ['scale', '-n', ns, 'deployment/' + name, f'--replicas={replicas}'])
                 command(K + ['rollout', 'status', '-n', ns, 'deployment/' + name, '--timeout=300s'], timeout=330)
                 log(f'Resumed and verified {ns}/{name}')
-                resumed.remove((ns, name, replicas))
+                resumed.remove(record)
                 save_paused()
             except Exception as error:
                 failures.append(str(error))
         if failures:
             raise RuntimeError('Workload recovery failed: ' + '; '.join(failures))
+
+
+def deployment_fingerprint(dep):
+    return {'uid': dep['metadata']['uid'],
+            'template_sha256': hashlib.sha256(json.dumps(dep['spec']['template'], sort_keys=True).encode()).hexdigest()}
+
+
+def process_identity(pid):
+    try:
+        start = (Path('/proc') / str(pid) / 'stat').read_text().rsplit(')', 1)[1].split()[19]
+        return {'pid': int(pid), 'start_ticks': start,
+                'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip()}
+    except FileNotFoundError:
+        return None
+
+
+def recover_paused(run):
+    """Recover only the exact deployment/template paused by a dead capture."""
+    if not re.fullmatch(r'\d{8}T\d{6}Z', run):
+        raise RuntimeError('Invalid recovery run identifier')
+    journal = JOURNALS / (run + '-paused.json')
+    if not journal.exists():
+        journal = REPORTS / (run + '-paused.json')
+    if not journal.exists():
+        return {'passed': True, 'recovered': [], 'active_capture': False}
+    records = read_json(journal)
+    if not records:
+        save_pause_state(run, [])
+        return {'passed': True, 'recovered': [], 'active_capture': False}
+    owner_path = JOURNALS / (run + '-capture-owner.json')
+    if not owner_path.exists():
+        owner_path = REPORTS / (run + '-capture-owner.json')
+    if not owner_path.exists():
+        raise RuntimeError('Legacy pause journal has no owner proof; manual review required')
+    owner = read_json(owner_path)
+    if process_identity(owner['pid']) == owner:
+        return {'passed': True, 'recovered': [], 'active_capture': True}
+    recovered = []
+    for record in list(records):
+        if not all(key in record for key in ['uid', 'template_sha256']):
+            raise RuntimeError('Legacy pause entry requires manual review')
+        ns, name, replicas = record['namespace'], record['deployment'], record['replicas']
+        live = json.loads(command(K + ['get', '-n', ns, 'deployment/' + name, '-o', 'json']))
+        if deployment_fingerprint(live) != {key: record[key] for key in ['uid', 'template_sha256']}:
+            raise RuntimeError('Paused deployment identity/template changed; human review required')
+        if live['spec'].get('replicas', 1) not in [0, replicas]:
+            raise RuntimeError('Paused deployment replica intent changed; human review required')
+        command(K + ['scale', '-n', ns, 'deployment/' + name, f'--replicas={replicas}'])
+        command(K + ['rollout', 'status', '-n', ns, 'deployment/' + name, '--timeout=300s'], timeout=330)
+        records.remove(record)
+        save_pause_state(run, records)
+        recovered.append(ns + '/' + name)
+    return {'passed': True, 'recovered': recovered, 'active_capture': False}
 
 
 def copy_preserving(source, destination):
@@ -196,14 +289,17 @@ def copy_preserving(source, destination):
                 target = destination / original.relative_to(source)
                 s = original.lstat()
                 os.chown(target, s.st_uid, s.st_gid, follow_symlinks=False)
+                shutil.copystat(original, target, follow_symlinks=False)
     elif source.is_symlink():
         destination.symlink_to(os.readlink(source))
         s = source.lstat()
         os.chown(destination, s.st_uid, s.st_gid, follow_symlinks=False)
+        shutil.copystat(source, destination, follow_symlinks=False)
     else:
         shutil.copy2(source, destination)
         s = source.stat()
         os.chown(destination, s.st_uid, s.st_gid)
+        shutil.copystat(source, destination)
 
 
 def sqlite_check(path):
@@ -241,6 +337,23 @@ def sqlite_check(path):
         connection.close()
 
 
+def sqlite_copy_check(path):
+    """SQLite may update/create WAL shared-memory files even for mode=ro.
+
+    Keep the sealed recovery copy unchanged and validate a private disposable
+    database plus its transaction sidecars instead.
+    """
+    with tempfile.TemporaryDirectory(prefix='sqlite-check-', dir=VERIFY) as temporary:
+        target = Path(temporary) / path.name
+        for suffix in ['', '-wal', '-journal']:
+            source = path.with_name(path.name + suffix)
+            if source.exists():
+                if not source.is_file() or source.is_symlink():
+                    raise RuntimeError('Unsafe SQLite verification input')
+                shutil.copy2(source, target.with_name(target.name + suffix))
+        return sqlite_check(target)
+
+
 def capture_pg(stage, namespace):
     deployment, user = DATABASES[namespace]
     target = stage / 'postgres' / namespace
@@ -256,9 +369,17 @@ def capture_pg(stage, namespace):
                     output=target / (stem + '.dump'))
             pg_exec(namespace, deployment, 'psql', '-X', '-q', '-A', '-t', '-F', '|', '-v', 'ON_ERROR_STOP=1',
                     '-U', user, '-d', database, '-f', temporary + '/counts.sql', output=target / (stem + '.counts'))
-            records.append({'database': database, 'dump': str((target / (stem + '.dump')).relative_to(stage)),
+            extensions = pg_exec(namespace, deployment, 'psql', '-X', '-U', user, '-d', database, '-At',
+                                 '-c', "SELECT extname || '|' || extversion FROM pg_extension ORDER BY extname;")
+            records.append({'database': database, 'extensions': extensions,
+                            'dump': str((target / (stem + '.dump')).relative_to(stage)),
                             'counts': str((target / (stem + '.counts')).relative_to(stage))})
-    return {'namespace': namespace, 'deployment': deployment, 'user': user, 'databases': records,
+    image = kget('deployment/' + deployment, namespace)['spec']['template']['spec']['containers'][0]['image']
+    return {'namespace': namespace, 'deployment': deployment, 'user': user, 'image': image, 'databases': records,
+            'roles': pg_exec(namespace, deployment, 'psql', '-X', '-U', user, '-d', 'postgres', '-At',
+                            '-c', "SELECT rolname FROM pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname;"),
+            'shared_preload_libraries': pg_exec(namespace, deployment, 'psql', '-X', '-U', user,
+                 '-d', 'postgres', '-At', '-c', 'SHOW shared_preload_libraries;').strip(),
             'version': pg_exec(namespace, deployment, 'psql', '-X', '-U', user, '-d', 'postgres', '-At',
                                '-c', 'SHOW server_version;').strip()}
 
@@ -267,15 +388,27 @@ def capture(stage):
     progress_path = stage / 'capture-progress.json'
     if stage.exists() and not progress_path.is_file():
         raise RuntimeError('Capture already exists; use a new run ID.')
-    for journal in REPORTS.glob('*-paused.json'):
+    journals = {p.name: p for p in REPORTS.glob('*-paused.json')}
+    journals.update({p.name: p for p in JOURNALS.glob('*-paused.json')})
+    for journal in journals.values():
         if read_json(journal):
             raise RuntimeError('A previous run has workloads to recover; inspect its pause journal first.')
+    owner = process_identity(os.getpid())
+    if owner is None:
+        raise RuntimeError('Cannot establish capture process identity')
+    write_json(JOURNALS / (RUN_ID + '-capture-owner.json'), owner)
+    if reports_available():
+        write_json(REPORTS / (RUN_ID + '-capture-owner.json'), owner)
     resuming = progress_path.is_file()
     stage.mkdir(mode=0o700, exist_ok=resuming)
     report = read_json(progress_path) if resuming else {'created_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'postgres': [], 'sqlite': {}, 'paths': [], 'excluded': [], 'unavailable': []}
     report.setdefault('completed_namespaces', [])
     deployments = kget('deployments')['items']
+    if any('persistentVolumeClaim' in v for d in deployments
+           if d['metadata']['namespace'] not in ['kube-system', 'tailscale']
+           for v in d['spec']['template']['spec'].get('volumes', [])):
+        raise RuntimeError('A deployment uses a PVC; extend and review capture coverage before continuing')
     if resuming:
         log('Resuming after completed namespaces: ' + ', '.join(report['completed_namespaces']))
         return finish_capture(stage, report, deployments)
@@ -295,7 +428,7 @@ def capture(stage):
         source = server / relative
         if source.exists():
             copy_preserving(source, stage / 'cluster/k3s/server' / relative)
-    for source in ['/etc/rancher/k3s', '/etc/fstab', '/etc/systemd/system/k3s.service',
+    for source in ['/etc/rancher/k3s', '/etc/rancher/node', '/etc/fstab', '/etc/systemd/system/k3s.service',
                    '/etc/systemd/system/k3s.service.env', '/etc/netplan']:
         if Path(source).exists():
             copy_preserving(source, stage / 'host' / source.lstrip('/'))
@@ -380,7 +513,10 @@ def file_manifest(stage):
             if relative == 'file-manifest.json':
                 continue
             s = path.lstat()
-            item = {'mode': stat.S_IMODE(s.st_mode), 'uid': s.st_uid, 'gid': s.st_gid}
+            item = {'mode': stat.S_IMODE(s.st_mode), 'uid': s.st_uid, 'gid': s.st_gid,
+                    'mtime_ns': s.st_mtime_ns,
+                    'xattrs': {n: hashlib.sha256(os.getxattr(path, n, follow_symlinks=False)).hexdigest()
+                               for n in sorted(os.listxattr(path, follow_symlinks=False))}}
             if path.is_symlink():
                 item['link'] = os.readlink(path)
             elif path.is_file():
@@ -396,7 +532,9 @@ def file_manifest(stage):
 
 
 def restic(destination, *args, output=None, timeout=7200):
-    return command(['restic', '--repo', f'/mnt/{destination}/homelab-restic', '--password-file',
+    cache = Path('/var/cache/homelab-restic')
+    cache.mkdir(mode=0o700, exist_ok=True)
+    return command(['restic', '--cache-dir', str(cache), '--repo', f'/mnt/{destination}/homelab-restic', '--password-file',
                     str(KEYS / (destination + '.password')), *args], output, timeout)
 
 
@@ -451,13 +589,17 @@ def verify(run, destination):
     restored = target / str(STAGING / run).lstrip('/')
     expected = read_json(restored / 'file-manifest.json')
     observed = file_manifest(restored)
+    # Initial manual manifests predate extended attribute/mtime verification.
+    if expected and 'mtime_ns' not in next(iter(expected.values())):
+        observed = {p: {k: v for k, v in row.items() if k not in ['mtime_ns', 'xattrs']}
+                    for p, row in observed.items()}
     if expected != observed:
         differences = sorted(set(expected) | set(observed))
         differences = [p for p in differences if expected.get(p) != observed.get(p)]
         raise RuntimeError(f'Restored file verification failed for {len(differences)} paths.')
     capture_report = read_json(restored / 'capture.json')
     for relative, counts in capture_report['sqlite'].items():
-        if sqlite_check(restored / relative) != counts:
+        if sqlite_copy_check(restored / relative) != counts:
             raise RuntimeError('Restored SQLite contents differ: ' + relative)
     pg_results = []
     for server in capture_report['postgres']:

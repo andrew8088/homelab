@@ -1,0 +1,6 @@
+# Private audit exports can contain personal filenames and filesystem metadata.
+reports/
+
+# Local Python/test bytecode; never part of recovery source archives.
+__pycache__/
+*.py[cod]
