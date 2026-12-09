@@ -18,10 +18,22 @@ validation, isolated restores, a clean-VM rehearsal, and notification tests pass
 | Existing unique Vault contents | Excluded | Left untouched | Existing format |
 | Retired unreferenced app data and rebuildable Immich ML cache | Excluded | Excluded | — |
 
-The unavailable Current app's stored data is captured. Its missing image remains
-an explicit application-recovery exception. Redis/Valkey queues/cache are not
-durable recovery sources. New deployments must be checked for volume coverage
-and digest pinning before relying on this policy.
+Current was retired on 2026-12-09. Its SQLite data remains on `k3s-prod` at
+`/mnt/primary/k3s-storage/current-data` and falls outside new app recovery sets.
+Existing SQLite backup files under `/mnt/primary/k3s-storage/files/backups/current`
+remain part of the Copyparty bulk-file backup. Current's nightly SQLite backup
+job was removed with the app. [Linear AB-5](https://linear.app/andrew-burgess/issue/AB-5/restore-current-and-archive-its-pinned-image)
+
+Habits and Metabase were retired on 2026-12-09. Their PostgreSQL files remain
+on `k3s-prod` at `/mnt/primary/k3s-storage/habits-postgres`. New app recovery
+sets omit their logical exports. Any existing native dumps under
+`/mnt/primary/k3s-storage/files/backups/habits-postgres` remain in scope for
+the Copyparty bulk-file backup. Retirement stopped the native backup job and
+the job that mirrored Lira's SQLite data into Habits.
+
+Redis/Valkey queues and caches are excluded from durable recovery coverage.
+New deployments must be checked for volume coverage and digest pinning before
+relying on this policy.
 
 Restic keys remain in `homelab / homelab-restic-recovery` in 1Password and
 root-only files under `/etc/homelab-backup`. Monitoring identifiers are separate
@@ -266,8 +278,8 @@ clients at zero and prevent existing pods, Jobs, DaemonSets and Tailscale
 controllers from starting. Keep the guest isolated throughout. Restore app
 files with ownership and metadata, import all archived images and digest
 aliases, and restore PostgreSQL roles and databases before releasing clients.
-Record database comparisons, application readiness and functional probes,
-and the known Current image exception. Remove only positively identified
+Record database comparisons, application readiness, functional probes, and any
+exceptions in the selected recovery set. Remove only positively identified
 rehearsal resources. Repeat the evidence collection quarterly. The [validation report](backup-automation-validation.md) records the first
 clean-VM rehearsal and the evidence required for future runs.
 
@@ -309,15 +321,16 @@ clean-VM rehearsal and the evidence required for future runs.
    CoreDNS ConfigMap keep internal Kubernetes DNS and remove forward, loop and
    custom imports. Scale CoreDNS to one and wait for its rollout. Keep
    Tailscale workloads, CronJobs and production ingress controllers held.
-6. Run `rehearsal-restore-db-group.sh UUID NAMESPACE` serially for Habits,
-   Kept and Immich. It starts only PostgreSQL until roles, extensions and
-   table counts match, then checks client startup. Run
+6. Run `rehearsal-restore-db-group.sh UUID NAMESPACE` serially for Kept and
+   Immich. Include Habits when the selected recovery set contains it. The
+   script starts only PostgreSQL until roles, extensions and table counts
+   match, then checks client startup. Run
    `rehearsal-check-apps.py UUID GROUP` for each remaining protected
    application group. Matter's local test binds to the guest's dummy network
-   interface. Check each group's exit status and HTTP result. Current's
-   missing image is tracked separately. Bulk mount paths excluded from the
-   encrypted set use empty fixtures. Full plaintext verification uses the
-   independent Backup and Vault readback.
+   interface. Check each group's exit status and HTTP result. Keep Current held
+   when testing a recovery point from before its retirement. Bulk mount paths
+   excluded from the encrypted set use empty fixtures. Full plaintext
+   verification uses the independent Backup and Vault readback.
 7. Save only aggregate recovery evidence outside the disposable guest. Stop
    the guest, restore VM201 to the original memory target and verify both
    QEMU's balloon telemetry and production readiness. Remove only the

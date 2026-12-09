@@ -77,8 +77,8 @@ Completed namespaces are checkpointed in `capture-progress.json` and can be
 reused after an interruption. Partial copies for an unfinished namespace require
 operator review; existing capture paths are not silently overwritten.
 
-The pre-existing unavailable Current deployment is left unchanged. Its SQLite
-data is included, but its missing application image is a recovery gap.
+The initial capture included Current's SQLite data. Its missing application
+image was a recovery gap. Current was retired on 2026-12-09.
 
 Each destination is verified independently by:
 
