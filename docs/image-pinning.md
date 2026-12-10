@@ -76,3 +76,5 @@ Validation included rendering every application, server-side validation of all
 image patches, the Lira release tests, local-image verification/refusal tests,
 and a check that an unsafe startup image is rejected before backup changes any
 workload. The updated startup-container backup guard is installed on the node.
+
+See the [retained digest inventory and rollback rehearsal](image-retention.md) for release retention and garbage collection.
