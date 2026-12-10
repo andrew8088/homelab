@@ -8,10 +8,6 @@ metadata:
 spec:
   type: NodePort
   ports:
-  - name: netbios
-    port: 139
-    targetPort: 139
-    nodePort: 30139
   - name: smb
     port: 445
     targetPort: 445
