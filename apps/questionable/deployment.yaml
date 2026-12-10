@@ -13,6 +13,7 @@ spec:
       labels:
         app: questionable
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

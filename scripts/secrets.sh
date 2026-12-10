@@ -47,6 +47,12 @@ needs_update() {
 }
 
 op item list --vault homelab --tags "$NAMESPACE" | sed '1d' | awk '{print $2}' | while read title; do
+    # These namespaces now use the operator's proxy identity.
+    case "$NAMESPACE/$title" in
+        copyparty/tailscale-auth|copyparty/tailscale-state|immich/tailscale-auth|immich/tailscale-state)
+            continue
+            ;;
+    esac
     echo "🔑 $title"
     
     content=$(op item get "$title" --vault homelab --format json)

@@ -15,6 +15,7 @@ spec:
       labels:
         app: homeassistant
     spec:
+      automountServiceAccountToken: false
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       containers:

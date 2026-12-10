@@ -131,6 +131,12 @@ volumes:
 
 For apps requiring databases, create separate deployments with services. Each database should have a deployment with resource limits, a persistent hostPath volume, health checks, and a ClusterIP service. See `apps/kept/postgres.yaml` for PostgreSQL and `apps/immich/redis.yaml` for a Redis-compatible cache.
 
+### Kubernetes API credentials
+
+Set `spec.template.spec.automountServiceAccountToken: false` on application Deployments. The Tailscale operator and its proxy pods have their own identities in the `tailscale` namespace. An application that needs the Kubernetes API should use a dedicated service account with permissions limited to its required operations.
+
+When rolling back Copyparty or Immich to a revision from before the sidecar cleanup, apply the compatible prior image with the current token-free pod settings. Historical ReplicaSets may still name the retired `tailscale` service account.
+
 ## Secret Management
 
 Secrets are managed via 1Password CLI integration:

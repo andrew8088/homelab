@@ -13,6 +13,8 @@ spec:
       labels:
         app: immich
     spec:
+      serviceAccountName: default
+      automountServiceAccountToken: false
       enableServiceLinks: false
       initContainers:
       - name: wait-for-postgres
