@@ -243,10 +243,17 @@ model](https://healthchecks.io/docs/) is independent of the server's timers.
 
 ## Capacity and clean-VM rehearsal
 
-Read-only Proxmox inspection found VM201 Primary is a **4 TiB virtual disk** on
-the host's 8 TB LVM drive. Backup and Vault expose their roughly 8 TB drives.
-No disk was expanded. Any Primary expansion needs a separately reviewed plan
-for the host pool, virtual disk, partition and filesystem.
+On 2026-12-10, VM201's Primary disk (`scsi1`) grew online from 4 TiB to
+**5.5 TiB**. After the partition and ext4 filesystem grew, `/mnt/primary`
+had **1.7 TiB available** (68% used). Backup and Vault each use a separate
+roughly 8 TB drive.
+
+Primary shares the Proxmox host's 7.13 TiB LVM thin pool on an 8 TB SSD.
+Immediately after the resize, the pool was 52.23% used, with **3.41 TiB
+physically free**. If Primary fills and other pool usage stays flat, about
+1.56 TiB would remain. Other VM writes and retained snapshots can reduce
+that margin. Reassess capacity when pool free space approaches 2 TiB to
+preserve the planned 1.5 TiB reserve. Pool auto-extension is disabled.
 
 VM201 normally has 30 GiB. For the initial rehearsal the operator approved
 a temporary runtime balloon target of 24 GiB. Leave its persistent maximum
