@@ -16,9 +16,17 @@ spec:
         app: bible
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
       - name: prepare-data-directory
         image: busybox:1.37@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+            add: ["CHOWN", "DAC_OVERRIDE", "FOWNER"]
         imagePullPolicy: IfNotPresent
         command: ["sh", "-c", "chown -R 1001:1001 /data"]
         volumeMounts:
@@ -34,6 +42,13 @@ spec:
       containers:
       - name: bible
         image: docker.io/library/bible@sha256:0e586cf602e4a458b590f59465c1f5563bc3a5e5b95151cd076582736e85feac
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          runAsGroup: 1001
+          capabilities:
+            drop: ["ALL"]
         imagePullPolicy: Never
         ports:
         - containerPort: 3000

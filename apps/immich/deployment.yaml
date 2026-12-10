@@ -15,10 +15,20 @@ spec:
     spec:
       serviceAccountName: default
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       enableServiceLinks: false
       initContainers:
       - name: wait-for-postgres
         image: postgres:16@sha256:4215dcdd33f3e863e4a30e50f421f271c5a7d9d4374731d8d4c6a6d212dd973c
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 999
+          runAsGroup: 999
+          capabilities:
+            drop: ["ALL"]
         imagePullPolicy: IfNotPresent
         command: ['sh', '-c']
         args:
@@ -35,6 +45,13 @@ spec:
               key: DB_PASSWORD
       - name: wait-for-redis
         image: docker.io/valkey/valkey:8-bookworm@sha256:fea8b3e67b15729d4bb70589eb03367bab9ad1ee89c876f54327fc7c6e618571
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 999
+          runAsGroup: 999
+          capabilities:
+            drop: ["ALL"]
         imagePullPolicy: IfNotPresent
         command: ['sh', '-c']
         args:
@@ -46,6 +63,8 @@ spec:
       containers:
       - name: immich-server
         image: ghcr.io/immich-app/immich-server:release@sha256:79cc1623323d5894922686d8743b4780181428f98eecbfb58ce12c41ef02d1ea
+        securityContext:
+          allowPrivilegeEscalation: false
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 2283
@@ -100,6 +119,8 @@ spec:
           timeoutSeconds: 5
       - name: immich-machine-learning
         image: ghcr.io/immich-app/immich-machine-learning:release@sha256:60dfcf266a9ef3b7376f5678e8c980d4fb61db5fc48c078fe8a326ab1535d60d
+        securityContext:
+          allowPrivilegeEscalation: false
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3003

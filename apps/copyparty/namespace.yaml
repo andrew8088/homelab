@@ -4,3 +4,7 @@ metadata:
   name: copyparty
   labels:
     name: copyparty
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
