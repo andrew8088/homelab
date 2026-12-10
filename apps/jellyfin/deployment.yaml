@@ -5,6 +5,8 @@ metadata:
   namespace: jellyfin
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: jellyfin
@@ -30,6 +32,27 @@ spec:
         - name: media-storage
           mountPath: /media
           readOnly: true
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8096
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8096
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8096
+          periodSeconds: 30
+          timeoutSeconds: 3
+          failureThreshold: 3
         resources:
           requests:
             memory: "512Mi"
@@ -46,7 +69,7 @@ spec:
       - name: jellyfin-config
         hostPath:
           path: /mnt/primary/k3s-storage/jellyfin-config
-          type: DirectoryOrCreate
+          type: Directory
       - name: jellyfin-cache
         emptyDir: {}
       - name: media-storage

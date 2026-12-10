@@ -39,6 +39,24 @@ spec:
             secretKeyRef:
               name: copyparty-secrets
               key: password
+        startupProbe:
+          exec:
+            command: [smbclient, -N, '//127.0.0.1/IPC$', -c, quit]
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 60
+        readinessProbe:
+          exec:
+            command: [smbclient, -N, '//127.0.0.1/IPC$', -c, quit]
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: smb
+          periodSeconds: 30
+          timeoutSeconds: 3
+          failureThreshold: 3
         resources:
           requests:
             memory: "128Mi"
