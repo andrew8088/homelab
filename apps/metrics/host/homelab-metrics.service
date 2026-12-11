@@ -1,0 +1,10 @@
+[Unit]
+Description=Export filesystem and backup measurements for Prometheus
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/lib/homelab-metrics/collect.py
+StateDirectory=homelab-metrics
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
