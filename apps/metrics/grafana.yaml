@@ -93,6 +93,9 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/grafana
+            - name: plugins
+              mountPath: /var/lib/grafana/plugins
+              readOnly: true
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
               readOnly: true
@@ -107,6 +110,10 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 64Mi
+        - name: plugins
+          hostPath:
+            path: /mnt/primary/homelab-metrics/grafana-plugins-4.1.9
+            type: Directory
         - name: datasources
           configMap:
             name: grafana-datasources

@@ -1,0 +1,347 @@
+{
+  "uid": "pod-job-health",
+  "title": "Pod and job health",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Pod restarts, terminations and evictions",
+      "type": "table",
+      "description": "One row per observed container exit or pod eviction. Job identifies the owning batch Job. First observed marks a missing Kubernetes timestamp.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "homelab-incidents"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "homelab-incidents"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/incidents?group=pods&from=${__timeFrom}&to=${__timeTo}",
+          "columns": [
+            {
+              "selector": "time",
+              "text": "Time",
+              "type": "timestamp_epoch"
+            },
+            {
+              "selector": "category",
+              "text": "Category",
+              "type": "string"
+            },
+            {
+              "selector": "namespace",
+              "text": "Namespace",
+              "type": "string"
+            },
+            {
+              "selector": "name",
+              "text": "Object",
+              "type": "string"
+            },
+            {
+              "selector": "job",
+              "text": "Job",
+              "type": "string"
+            },
+            {
+              "selector": "container",
+              "text": "Container",
+              "type": "string"
+            },
+            {
+              "selector": "reason",
+              "text": "Reason",
+              "type": "string"
+            },
+            {
+              "selector": "detail",
+              "text": "Details",
+              "type": "string"
+            },
+            {
+              "selector": "clock",
+              "text": "Time source",
+              "type": "string"
+            }
+          ],
+          "url_options": {
+            "method": "GET",
+            "headers": [],
+            "params": []
+          },
+          "filters": [],
+          "root_selector": "",
+          "global_query_id": ""
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Details"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 460
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time": 0,
+              "Time source": 1,
+              "Category": 2,
+              "Namespace": 3,
+              "Object": 4,
+              "Job": 5,
+              "Container": 6,
+              "Reason": 7,
+              "Details": 8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Failed Jobs",
+      "type": "table",
+      "description": "Terminal Job conditions. Match the Job and namespace in the pod table for the container exit and termination message.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "homelab-incidents"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "homelab-incidents"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/incidents?group=jobs&from=${__timeFrom}&to=${__timeTo}",
+          "columns": [
+            {
+              "selector": "time",
+              "text": "Time",
+              "type": "timestamp_epoch"
+            },
+            {
+              "selector": "namespace",
+              "text": "Namespace",
+              "type": "string"
+            },
+            {
+              "selector": "job",
+              "text": "Job",
+              "type": "string"
+            },
+            {
+              "selector": "reason",
+              "text": "Reason",
+              "type": "string"
+            },
+            {
+              "selector": "detail",
+              "text": "Details",
+              "type": "string"
+            }
+          ],
+          "url_options": {
+            "method": "GET",
+            "headers": [],
+            "params": []
+          },
+          "filters": [],
+          "root_selector": "",
+          "global_query_id": ""
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Details"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 460
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time": 0,
+              "Namespace": 1,
+              "Job": 2,
+              "Reason": 3,
+              "Details": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Kubernetes warnings",
+      "type": "table",
+      "description": "Latest occurrence per Pod or Job Warning event. Repeated occurrences of an aggregated event share one row.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "homelab-incidents"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "homelab-incidents"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/incidents?group=warnings&from=${__timeFrom}&to=${__timeTo}",
+          "columns": [
+            {
+              "selector": "time",
+              "text": "Time",
+              "type": "timestamp_epoch"
+            },
+            {
+              "selector": "namespace",
+              "text": "Namespace",
+              "type": "string"
+            },
+            {
+              "selector": "name",
+              "text": "Object",
+              "type": "string"
+            },
+            {
+              "selector": "reason",
+              "text": "Reason",
+              "type": "string"
+            },
+            {
+              "selector": "detail",
+              "text": "Details",
+              "type": "string"
+            }
+          ],
+          "url_options": {
+            "method": "GET",
+            "headers": [],
+            "params": []
+          },
+          "filters": [],
+          "root_selector": "",
+          "global_query_id": ""
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Details"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 460
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time": 0,
+              "Namespace": 1,
+              "Object": 2,
+              "Reason": 3,
+              "Details": 4
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

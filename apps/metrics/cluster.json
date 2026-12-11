@@ -269,6 +269,12 @@
       "title": "Network usage",
       "url": "/d/homelab-network/network-usage",
       "keepTime": true
+    },
+    {
+      "type": "link",
+      "title": "Pod and job health",
+      "url": "/d/pod-job-health/pod-and-job-health",
+      "keepTime": true
     }
   ]
 }

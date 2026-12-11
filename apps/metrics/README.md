@@ -12,6 +12,16 @@ The TSDB lives at `/mnt/primary/homelab-metrics/prometheus`, outside the applica
 
 Open [Network usage](https://metrics.twin-barley.ts.net/d/homelab-network/network-usage) while streaming. The outbound graph measures aggregate Jellyfin traffic at its pod interface in bits per second. Select the playback interval to estimate bytes sent. Concurrent streams, UI traffic and buffering all contribute. Router traffic, tunnel overhead and individual client attribution require different measurements. The namespace comparison excludes proxies to avoid double counting.
 
+## Pod and job history
+
+Open [Pod and job health](https://metrics.twin-barley.ts.net/d/pod-job-health/pod-and-job-health) and select a time range. Match a failed Job to its pod by namespace and Job name to see the exit reason, exit code, signal and available termination message. Restart rows use the previous container's finish time. Evictions without a reported time are labeled **First observed**. Warnings show the latest occurrence of each Kubernetes Event. Each table shows up to 2,000 records, newest first.
+
+A single read-only API watcher lists the current Pods, Jobs and Events, then follows all three resource streams. It writes the incident and watch position together in SQLite on Primary and resumes after a rollout. The database at `/mnt/primary/homelab-metrics/incidents` keeps 180 days of observations, independent of pod deletion, Job TTL and Kubernetes Event expiry. It is local telemetry outside the app recovery tree. The collector reads Kubernetes status and Warning events. Application logs are outside its scope. A process that provides only an exit code may require separate application logs to diagnose.
+
+During an outage, the watcher can replay changes while its Kubernetes watch position is valid. After that position expires, it relists surviving objects. Objects deleted before the initial list or during an unrecoverable watch gap may have no history. Inspect `kubectl --context default -n metrics logs deployment/incident-history` for watch errors.
+
+Grafana reads the internal service through the signed Infinity datasource plugin. The host installer pins and verifies its Linux/amd64 package and mounts the installed directory read-only. Dashboard access follows the existing tailnet viewer policy. Termination messages and Warning details are visible to those viewers.
+
 ## Install or restore
 
 From the repository root, copy the files in `apps/metrics/host/` to a temporary directory on k3s-prod and run its `install.sh` as root. The installer verifies the Primary mount UUID, creates the TSDB directory, installs the collector and starts its timer. Then apply the manifests.

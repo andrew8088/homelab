@@ -8,6 +8,7 @@ resources:
   - grafana.yaml
   - host-metrics.yaml
   - ingress.yaml
+  - history.yaml
 configMapGenerator:
   - name: prometheus-config
     files: [prometheus.yml]
@@ -16,4 +17,6 @@ configMapGenerator:
   - name: grafana-providers
     files: [provider.yaml]
   - name: grafana-dashboards
-    files: [cluster.json, network.json]
+    files: [cluster.json, network.json, health.json]
+  - name: incident-collector
+    files: [history.py]

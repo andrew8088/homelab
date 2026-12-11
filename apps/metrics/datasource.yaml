@@ -8,3 +8,10 @@ datasources:
     isDefault: true
     jsonData:
       timeInterval: 30s
+  - name: Incident history
+    uid: homelab-incidents
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    url: http://incident-history:8080
+    jsonData:
+      allowedHosts: ['http://incident-history:8080']

@@ -10,3 +10,4 @@ install -m 0644 homelab-metrics.service homelab-metrics.timer /etc/systemd/syste
 systemctl daemon-reload
 systemctl start homelab-metrics.service
 systemctl enable --now homelab-metrics.timer
+./install-history.sh

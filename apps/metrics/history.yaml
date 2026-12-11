@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: incident-history
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: homelab-incident-history
+rules:
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: homelab-incident-history
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: homelab-incident-history
+subjects:
+  - kind: ServiceAccount
+    name: incident-history
+    namespace: metrics
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: incident-history
+spec:
+  selector:
+    app: incident-history
+  ports:
+    - port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: incident-history
+spec:
+  podSelector:
+    matchLabels:
+      app: incident-history
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: grafana
+      ports:
+        - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incident-history
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: incident-history
+  template:
+    metadata:
+      labels:
+        app: incident-history
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k3s-prod
+      serviceAccountName: incident-history
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: history
+          image: docker.io/library/python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5
+          imagePullPolicy: IfNotPresent
+          command: [python3, -B, /app/history.py]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: app
+          configMap:
+            name: incident-collector
+        - name: data
+          hostPath:
+            path: /mnt/primary/homelab-metrics/incidents
+            type: Directory
