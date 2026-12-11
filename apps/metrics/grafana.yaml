@@ -45,6 +45,18 @@ spec:
               value: "true"
             - name: GF_AUTH_ANONYMOUS_ORG_ROLE
               value: "Viewer"
+            - name: GF_AUTH_PROXY_ENABLED
+              value: "true"
+            - name: GF_AUTH_PROXY_HEADER_NAME
+              value: Tailscale-User-Login
+            - name: GF_AUTH_PROXY_HEADER_PROPERTY
+              value: username
+            - name: GF_AUTH_PROXY_AUTO_SIGN_UP
+              value: "true"
+            - name: GF_USERS_AUTO_ASSIGN_ORG_ROLE
+              value: Viewer
+            - name: GF_AUTH_DISABLE_SIGNOUT_MENU
+              value: "true"
             - name: GF_AUTH_DISABLE_LOGIN_FORM
               value: "true"
             - name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION
@@ -107,9 +119,9 @@ spec:
               readOnly: true
       volumes:
         - name: data
-          emptyDir:
-            medium: Memory
-            sizeLimit: 64Mi
+          hostPath:
+            path: /mnt/primary/homelab-metrics/grafana
+            type: Directory
         - name: plugins
           hostPath:
             path: /mnt/primary/homelab-metrics/grafana-plugins-4.1.9

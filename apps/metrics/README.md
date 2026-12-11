@@ -1,6 +1,8 @@
 # Homelab metrics
 
-Open [Homelab overview](https://metrics.twin-barley.ts.net/d/homelab-overview/homelab-overview) from the tailnet. Grafana grants viewer access through the metrics Tailscale proxy. Change the dashboard and datasource in Git. Grafana rebuilds its local database from provisioning files on pod replacement.
+Open [Homelab overview](https://metrics.twin-barley.ts.net/d/homelab-overview/homelab-overview) from the tailnet. On a user-owned Tailscale device, Grafana signs you in automatically as a Viewer using the ingress proxy’s Tailscale-User-Login header. Click the star beside a dashboard title to save it in your Starred list. Tagged devices without a user identity receive anonymous viewer access. The Grafana ingress policy restricts traffic to the metrics Tailscale proxy. Preserve that boundary when changing ingress or authentication.
+
+Grafana keeps users and stars in SQLite under `/mnt/primary/homelab-metrics/grafana`. This directory survives pod replacement and sits outside the app recovery tree. Dashboards and datasources are provisioned from Git.
 
 Prometheus samples every 30 seconds. It reads container CPU and pod eth0 byte counters from the node's authenticated kubelet endpoint. A node_exporter instance exposes the host collector's textfile inside the cluster. The collector samples available and total bytes for mounted filesystems, systemd MainPID for scheduled operations, and the start and verification timestamps in the Nightly and Vault success receipts. Vault receipt times remain visible when Vault is unplugged and Backup is mounted. A missing filesystem leaves a gap in the graph.
 
