@@ -9,23 +9,32 @@ from pathlib import Path
 kubectl = ["/usr/local/bin/k3s", "kubectl", "--context", "default", "--request-timeout=60s"]
 state = Path(os.environ["STATE_DIRECTORY"]) / "first-seen.json"
 previous = json.loads(state.read_text()) if state.exists() else {}
-pods = json.loads(subprocess.check_output([
-    *kubectl, "get", "pods", "-A", "--field-selector=status.phase=Failed", "-o", "json"
-]))["items"]
+pods = []
+for phase in ("Failed", "Succeeded"):
+    pods.extend(json.loads(subprocess.check_output([
+        *kubectl, "get", "pods", "-A", f"--field-selector=status.phase={phase}", "-o", "json"
+    ]))["items"])
 now = datetime.now(timezone.utc)
 observed = {}
 expired = []
 for pod in pods:
     meta, status = pod["metadata"], pod["status"]
-    if status.get("phase") != "Failed" or status.get("reason") != "Evicted":
+    owner = next((o for o in meta.get("ownerReferences", []) if o.get("controller")), None)
+    if not owner:
         continue
-    if not any(owner.get("controller") for owner in meta.get("ownerReferences", [])):
+    disruptions = [c for c in status.get("conditions", [])
+                   if c.get("type") == "DisruptionTarget" and c.get("status") == "True"
+                   and c.get("reason") == "TerminationByKubelet"]
+    if status.get("phase") == "Succeeded" and owner.get("kind") == "ReplicaSet":
+        disruptions = [c for c in disruptions if c.get("message", "").startswith(
+            "The node was low on resource: ephemeral-storage.")]
+        if not disruptions:
+            continue
+    elif status.get("phase") != "Failed" or status.get("reason") != "Evicted":
         continue
     uid = meta["uid"]
     times = [datetime.fromisoformat(c["lastTransitionTime"].replace("Z", "+00:00"))
-             for c in status.get("conditions", [])
-             if c.get("type") == "DisruptionTarget" and c.get("status") == "True"
-             and c.get("reason") == "TerminationByKubelet" and c.get("lastTransitionTime")]
+             for c in disruptions if c.get("lastTransitionTime")]
     if times:
         since = max(times)
     else:
