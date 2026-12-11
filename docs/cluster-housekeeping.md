@@ -10,6 +10,8 @@ kubectl --context default get pods -A -o json | python3 scripts/report-evicted-p
 
 Columns are namespace, Pod, UID, controlling owner and eviction transition (UTC). The report requires a failed, evicted Pod with a controlling owner and a kubelet disruption timestamp older than seven days. Creation time cannot establish eviction age. On December 10, 50 of 78 evicted records qualified. The other 28 lacked that timestamp. The report performs no deletion.
 
+On k3s-prod, `homelab-evicted-pod-cleanup.timer` runs daily at 05:30 UTC and catches up after downtime. Its oneshot service runs `scripts/cleanup-evicted-pods.py` from `/usr/local/libexec/homelab-evicted-pod-cleanup.py`. The units are in `config/evicted-pod-cleanup/`. The cleaner uses the report’s controller and eviction checks. When the kubelet timestamp is missing, it retains the Pod for seven days from first observation of its UID, recorded in `/var/lib/homelab-evicted-pod-cleanup/first-seen.json`. Deletion requires the observed UID and resource version to still match. Check runs with `journalctl -u homelab-evicted-pod-cleanup.service` on the node.
+
 There were no application Jobs or CronJobs. The two completed Traefik install Jobs belong to K3s. For future application Jobs, use `spec.ttlSecondsAfterFinished: 604800` after arranging independent retention of the Job result, Pod termination status, relevant events and failure logs. For CronJobs put the TTL under `spec.jobTemplate.spec` and preserve the existing successful and failed history limits. A history limit can remove a Job before its TTL expires.
 
 ## Deployment revisions

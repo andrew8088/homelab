@@ -1,0 +1,9 @@
+[Unit]
+Description=Remove controller-owned evicted pods after seven days
+After=k3s.service
+
+[Service]
+Type=oneshot
+StateDirectory=homelab-evicted-pod-cleanup
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/local/libexec/homelab-evicted-pod-cleanup.py
