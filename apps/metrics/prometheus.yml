@@ -11,8 +11,8 @@ scrape_configs:
     static_configs:
       - targets: ['192.168.0.30:10250']
     metric_relabel_configs:
-      - source_labels: [__name__]
-        regex: container_cpu_usage_seconds_total
+      - source_labels: [__name__, pod, interface, container]
+        regex: 'container_cpu_usage_seconds_total;.*|container_network_(receive|transmit)_bytes_total;[^;]+;eth0;'
         action: keep
   - job_name: host
     static_configs:

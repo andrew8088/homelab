@@ -16,4 +16,4 @@ configMapGenerator:
   - name: grafana-providers
     files: [provider.yaml]
   - name: grafana-dashboards
-    files: [cluster.json]
+    files: [cluster.json, network.json]

@@ -1,0 +1,188 @@
+{
+  "uid": "homelab-network",
+  "title": "Network usage",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Jellyfin outbound bandwidth",
+      "description": "Average sent by all Jellyfin pods over the two minutes ending at the selected time. Includes concurrent viewers and background traffic.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "homelab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "8 * sum(rate(container_network_transmit_bytes_total{job=\"kubelet\",namespace=\"jellyfin\",pod=~\"jellyfin-.+\",interface=\"eth0\",container=\"\"}[2m]))",
+          "legendFormat": "Outbound",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "homelab-prometheus"
+          }
+        }
+      ],
+      "options": {
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Jellyfin data sent in selected period",
+      "description": "Estimated bytes sent during the selected period with observed samples. Includes all clients.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "homelab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decbytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(container_network_transmit_bytes_total{job=\"kubelet\",namespace=\"jellyfin\",pod=~\"jellyfin-.+\",interface=\"eth0\",container=\"\"}[$__range]))",
+          "legendFormat": "Sent",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "homelab-prometheus"
+          }
+        }
+      ],
+      "options": {
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Jellyfin bandwidth over time",
+      "description": "Outbound includes the video delivered to clients. Inbound includes client requests. Rates are measured at the application pod before the Tailscale proxy.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "homelab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "8 * sum(rate(container_network_transmit_bytes_total{job=\"kubelet\",namespace=\"jellyfin\",pod=~\"jellyfin-.+\",interface=\"eth0\",container=\"\"}[$__rate_interval]))",
+          "legendFormat": "Outbound",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "homelab-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "8 * sum(rate(container_network_receive_bytes_total{job=\"kubelet\",namespace=\"jellyfin\",pod=~\"jellyfin-.+\",interface=\"eth0\",container=\"\"}[$__rate_interval]))",
+          "legendFormat": "Inbound",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "homelab-prometheus"
+          }
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Outbound bandwidth by application namespace",
+      "description": "Use the legend to compare Jellyfin with other workloads. Tailscale proxy traffic is excluded to avoid counting forwarded streams twice.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "homelab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "8 * sum by (namespace) (rate(container_network_transmit_bytes_total{job=\"kubelet\",interface=\"eth0\",namespace!~\"tailscale|kube-system|metrics\",pod!=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{namespace}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "homelab-prometheus"
+          }
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}
