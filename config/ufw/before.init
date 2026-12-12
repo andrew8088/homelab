@@ -1,0 +1,58 @@
+#!/bin/sh
+# Install on k3s-prod as /etc/ufw/before.init, mode 0750.
+set -eu
+
+case "$1" in
+    start)
+        # Kubernetes can accept pod traffic before the UFW filter chains.
+        # Keep dynamic sets intact if start is called twice.
+        /usr/sbin/nft -f - <<'NFT'
+destroy table inet homelab_ssh
+table inet homelab_ssh {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "eth0" ip saddr { 192.168.0.132, 192.168.0.165 } ip daddr 192.168.0.30 tcp dport 22 counter accept
+        tcp dport 22 counter drop
+    }
+}
+add table bridge homelab_api
+add set bridge homelab_api clients { type iface_index; }
+add chain bridge homelab_api pod_input { type filter hook prerouting priority -310; policy accept; }
+flush chain bridge homelab_api pod_input
+add rule bridge homelab_api pod_input meta ibrname "cni0" ip daddr 10.43.0.1 tcp dport 443 meta iif != @clients counter drop
+
+add table inet homelab_api
+add set inet homelab_api host_sessions { type cgroupsv2; }
+add chain inet homelab_api host_output { type filter hook output priority -10; policy accept; }
+flush chain inet homelab_api host_output
+add rule inet homelab_api host_output fib daddr type local tcp dport { 6443, 6444 } socket cgroupv2 level 1 "system.slice" accept
+add rule inet homelab_api host_output fib daddr type local tcp dport { 6443, 6444 } socket cgroupv2 level 1 @host_sessions accept
+add rule inet homelab_api host_output fib daddr type local tcp dport { 6443, 6444 } counter drop
+add chain inet homelab_api input { type filter hook input priority -10; policy accept; }
+flush chain inet homelab_api input
+add rule inet homelab_api input iifname "lo" tcp dport 6443 counter accept
+add rule inet homelab_api input iifname "eth0" ip saddr { 192.168.0.132, 192.168.0.165 } ip daddr 192.168.0.30 tcp dport 6443 counter accept
+add rule inet homelab_api input iifname "cni0" ip saddr 10.42.1.0/24 ip daddr 192.168.0.30 tcp dport 6443 ct original ip daddr 10.43.0.1 ct original proto-dst 443 counter accept
+add rule inet homelab_api input tcp dport 6443 counter drop
+NFT
+        # Bootstrap the node-local path before the API is ready. The service
+        # runs in system.slice and can populate both sets using the local API.
+        rm -f /run/homelab-api-clients.stamp
+        systemctl --no-block start homelab-api-clients.service
+        ;;
+    stop|flush-all)
+        /usr/sbin/nft -f - <<'NFT'
+destroy table inet homelab_ssh
+destroy table inet homelab_api
+destroy table bridge homelab_api
+NFT
+        ;;
+    status)
+        /usr/sbin/nft list table inet homelab_ssh
+        /usr/sbin/nft list table inet homelab_api
+        /usr/sbin/nft list table bridge homelab_api
+        ;;
+    *)
+        exit 1
+        ;;
+esac

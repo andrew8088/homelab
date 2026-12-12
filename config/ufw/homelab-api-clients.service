@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Kubernetes API client interfaces
+After=ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/homelab-firewall/api-clients.py

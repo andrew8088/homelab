@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconcile Kubernetes API clients when pod attachments change
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
