@@ -25,7 +25,6 @@ spec:
         - "andrew;$(SAMBA_PASSWORD)"
         - "-s"
         - "files;/files;yes;no;no;andrew"
-        - "-p"
         ports:
         - containerPort: 139
           name: netbios
