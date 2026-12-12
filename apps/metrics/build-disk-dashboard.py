@@ -51,17 +51,17 @@ def dashboard():
                     for k in ('id','parent','name','path','depth','kind','bytes','shared_bytes','status','last_success','age_seconds','available_bytes','capacity_bytes')]
     for index,drive in enumerate(('primary','backup','vault')):
         panels.append(dict(id=3+index,title=drive.title(),type='volkovlabs-echarts-panel',datasource=DS,
-            gridPos=dict(x=index*8,y=9,w=8,h=15),targets=[target('/directories?drive='+drive+'&view=chart',chart_fields)],
+            gridPos=dict(x=0,y=9+index*24,w=24,h=24),targets=[target('/directories?drive='+drive+'&view=chart',chart_fields)],
             options=dict(editorMode='code',renderer='svg',map='none',getOption=(HERE/'disk-sunburst.js').read_text()),
             fieldConfig=dict(defaults={},overrides=[])))
     fields = [('path','Directory','string'),('bytes','Allocated','number'),('depth','Level','number'),
               ('kind','Type','string'),('shared_bytes','Shared at this level','number')]
     query='drive=${drive}&page=${page:percentencode}&search=${search:percentencode}'
-    info=table(7,'Directory search results',24,3,'/directory-status?'+query,
+    info=table(7,'Directory search results',81,3,'/directory-status?'+query,
                [('matching_entries','Matching entries','number'),('page','Page','number'),('pages','Pages','number'),('page_size','Rows per page','number')],[])
     info['options']['sortBy']=[]
     panels.append(info)
-    detail=table(6,'Directory sizes · $drive',27,13,'/directories?'+query,fields,
+    detail=table(6,'Directory sizes · $drive',84,13,'/directories?'+query,fields,
                  [('Allocated','unit','bytes'),('Shared at this level','unit','bytes'),('Directory','custom.width',650)])
     detail['description']='Up to 2,000 entries per page. Directory filter searches the full index; column filters affect this page. Parent sizes include children; do not sum the table.'
     detail['transformations']=[dict(id='organize',options=dict(indexByName={name:i for i,name in enumerate(['Directory','Allocated','Level','Type','Shared at this level'])}))]

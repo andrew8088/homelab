@@ -18,7 +18,8 @@ Open [Network usage](https://metrics.twin-barley.ts.net/d/homelab-network/networ
 
 Open [Disk breakdown](https://metrics.twin-barley.ts.net/d/homelab-disks/disk-breakdown)
 for Primary, Backup and Vault. Each sunburst shows up to ten directory levels
-below its mountpoint. Hover for sizes and paths, click a directory to zoom, and click
+below its mountpoint. Each drive has its own full-width chart row. Hover for
+sizes and paths, click a directory to zoom, and click
 the chart center to return. Grafana's panel full-screen view gives labels more
 room. The chart expands the largest branches first, with up to 1,500 nodes and
 twelve children per expanded directory; remaining children are combined into
