@@ -1,0 +1,13 @@
+[Unit]
+Description=Homelab Healthchecks.io check for %i
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/homelab-monitoring/check.py %i
+TimeoutStartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+Environment=HOME=/run/homelab-health-%i
+RuntimeDirectory=homelab-health-%i
