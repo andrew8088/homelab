@@ -17,8 +17,12 @@ api_unit=${2:-homelab-rehearsal-api}
 systemctl is-active --quiet "$api_unit"
 python3 /opt/homelab-rehearsal-tools/rehearsal-hold-workloads.py "$guest_uuid"
 systemctl stop "$api_unit"
+encryption_flags=()
+if [[ -f $data/server/cred/encryption-config.json ]]; then
+    encryption_flags+=(--secrets-encryption)
+fi
 systemd-run --unit="$unit" -p UMask=0022 "$k3s" server \
-    --data-dir "$data" --node-name k3s-prod --node-ip 192.168.0.30 \
+    "${encryption_flags[@]}" --data-dir "$data" --node-name k3s-prod --node-ip 192.168.0.30 \
     --advertise-address 192.168.0.30 --flannel-iface rehearsal0 \
     --disable-cloud-controller --disable-helm-controller \
     --disable=traefik,servicelb,local-storage,metrics-server \

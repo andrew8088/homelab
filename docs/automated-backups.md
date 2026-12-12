@@ -321,7 +321,12 @@ clean-VM rehearsal and the evidence required for future runs.
    `rehearsal-guest-bootstrap.py UUID STAGE MANIFEST_SHA256`. This verifies the
    recovery tree and starts only the restored API. Keep the datastore at
    `/var/lib/rancher/k3s` because archived configuration references absolute
-   TLS paths. Check the restored node and deployment UIDs against the capture.
+   TLS paths. For a Secret-encrypted recovery point, keep the captured
+   `server/cred/encryption-config.json` with the datastore and token. Both
+   rehearsal startup helpers enable Secret encryption when that file is
+   present. Check the restored node and deployment UIDs against the capture
+   and verify that the API can read Secrets without printing their contents.
+   See [K3s Secret encryption recovery](k3s-secret-encryption.md).
 5. Run `rehearsal-prepare-apps.py UUID STAGE files` to restore the files and
    create the empty guest-only directories for excluded bulk volumes and
    scratch. Run `rehearsal-start-worker.sh UUID` to hold restored workloads

@@ -62,12 +62,10 @@ Without that secret, KJV and all study tools remain available.
 
 ## Backup and restore
 
-`bible-backup` creates a transactionally consistent, compressed SQLite backup
-each night in `/mnt/primary/k3s-storage/files/backups/bible` and retains 30
-days.
+The central nightly pauses Bible and captures `files/bible-data/bible.sqlite` and its SQLite sidecars in the encrypted app snapshot. Backup keeps 14 daily, 8 weekly and 12 monthly app points. Vault keeps four recent successful points and three monthly points. The legacy gzip exports remain under `/mnt/primary/k3s-storage/files/backups/bible`.
 
-To restore, scale the Deployment to zero, verify the selected gzip archive,
-decompress it to a temporary file, run
-`sqlite3 temporary.sqlite 'PRAGMA integrity_check;'`, replace `bible.sqlite`, preserve ownership
-`1001:1001`, and scale back to one. Keep the replaced database until the app's
-readiness and a saved Study entry have both been verified.
+1. Select a passed run from `/mnt/backup/homelab-backup-state/app-backup/<run>.json` or `app-vault/<run>.json`. Use its full snapshot ID and the matching destination’s repository and credential. Follow the [automated backup runbook](../../docs/automated-backups.md) and [recovery instructions](../../docs/manual-recovery-backups.md).
+2. Restore to an empty private directory. Include the snapshot’s `files/bible-data`, `file-manifest.json` and `capture.json`. Compare the database and sidecar hashes to the sealed manifest. On a disposable copy run `PRAGMA integrity_check`, compare table counts with the capture, and start the captured pinned Bible image as `1001:1001` on isolated loopback with the copy mounted at `/data`. Check `/healthz`, `/readyz` and a known saved Study entry.
+3. For production recovery, check the backup lock and pause journal, then scale Bible to zero and wait for its Pod to exit. Preserve the entire existing database directory, including sidecars. Install a separate verified copy at the original path with ownership `1001:1001`. Scale back to one and verify both probes and the saved entry before disposing of the old files.
+
+For rollback, retrieve the previous CronJob with `git show a35ae21c981c5d75683efd2dfb7ff3eaa1d17751:apps/bible/backup-cronjob.yaml`. Set `spec.suspend: true` before applying it to context `default`. Verify the protected gzip exports and schedule before unsuspending. A catch-up Job can run immediately and resume 30-day pruning.

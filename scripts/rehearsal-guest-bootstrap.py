@@ -68,8 +68,9 @@ def main():
     require(not subprocess.check_output(['ip', 'route', 'show', 'default']), 'Unexpected default route')
     kubeconfig = '/run/homelab-rehearsal-kubeconfig'
     unit = 'homelab-rehearsal-api'
+    encryption = ('--secrets-encryption',) if (server / 'cred/encryption-config.json').is_file() else ()
     run('systemd-run', '--unit=' + unit, '-p', 'UMask=0077', binary, 'server',
-        '--data-dir', str(data), '--node-name', node, '--node-ip', address, '--advertise-address', address,
+        *encryption, '--data-dir', str(data), '--node-name', node, '--node-ip', address, '--advertise-address', address,
         '--disable-agent', '--disable-scheduler', '--disable-controller-manager', '--disable-cloud-controller',
         '--disable-helm-controller', '--disable-network-policy', '--write-kubeconfig', kubeconfig)
     kubectl = [binary, 'kubectl', '--kubeconfig', kubeconfig, '--context', 'default']
