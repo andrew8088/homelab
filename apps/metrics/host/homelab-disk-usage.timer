@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the disk directory breakdown hourly
+[Timer]
+OnCalendar=*-*-* *:20:00
+RandomizedDelaySec=60
+Persistent=true
+[Install]
+WantedBy=timers.target

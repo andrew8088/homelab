@@ -12,3 +12,4 @@ systemctl daemon-reload
 systemctl start homelab-metrics.service
 systemctl enable --now homelab-metrics.timer
 ./install-history.sh
+./install-disk-usage.sh

@@ -1,0 +1,18 @@
+[Unit]
+Description=Measure directory allocation on the three homelab data drives
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/lib/homelab-metrics/collect-disk-usage.py
+StateDirectory=homelab-disk-usage
+StateDirectoryMode=0755
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=512M
+TimeoutStartSec=16min

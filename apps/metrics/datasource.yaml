@@ -15,3 +15,10 @@ datasources:
     url: http://incident-history:8080
     jsonData:
       allowedHosts: ['http://incident-history:8080']
+  - name: Disk usage
+    uid: homelab-disks
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    url: http://disk-usage:8080
+    jsonData:
+      allowedHosts: ['http://disk-usage:8080']

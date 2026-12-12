@@ -124,7 +124,7 @@ spec:
             type: Directory
         - name: plugins
           hostPath:
-            path: /mnt/primary/homelab-metrics/grafana-plugins-4.1.9
+            path: /mnt/primary/homelab-metrics/grafana-plugins-4.1.9-charts-7.3.0
             type: Directory
         - name: datasources
           configMap:

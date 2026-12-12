@@ -10,6 +10,7 @@ resources:
   - host-metrics.yaml
   - ingress.yaml
   - history.yaml
+  - disk-usage.yaml
 configMapGenerator:
   - name: prometheus-config
     files: [prometheus.yml]
@@ -18,6 +19,8 @@ configMapGenerator:
   - name: grafana-providers
     files: [provider.yaml]
   - name: grafana-dashboards
-    files: [cluster.json, network.json, health.json]
+    files: [cluster.json, network.json, health.json, disks.json]
   - name: incident-collector
     files: [history.py]
+  - name: disk-usage-api
+    files: [disk-usage.py]

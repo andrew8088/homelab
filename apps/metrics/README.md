@@ -14,6 +14,81 @@ The TSDB lives at `/mnt/primary/homelab-metrics/prometheus`, outside the applica
 
 Open [Network usage](https://metrics.twin-barley.ts.net/d/homelab-network/network-usage) while streaming. The outbound graph measures aggregate Jellyfin traffic at its pod interface in bits per second. Select the playback interval to estimate bytes sent. Concurrent streams, UI traffic and buffering all contribute. Router traffic, tunnel overhead and individual client attribution require different measurements. The namespace comparison excludes proxies to avoid double counting.
 
+## Disk breakdown
+
+Open [Disk breakdown](https://metrics.twin-barley.ts.net/d/homelab-disks/disk-breakdown)
+for Primary, Backup and Vault. Each sunburst shows four directory levels below
+its mountpoint. Hover for sizes and paths, click a directory to zoom, and click
+the chart center to return. Grafana's panel full-screen view gives labels more
+room. Small branches are combined into Other without losing their bytes; the
+filterable table below retains every measured directory. Choose its drive with
+the Table drive selector. Parent totals include their children, so summing the
+whole table double-counts space.
+
+The host's `homelab-disk-usage.timer` runs hourly at minute 20, with up to one
+minute of jitter. A separate metadata-only scanner visits files recursively but
+exports directory summaries only. It reads allocated blocks rather than file
+contents or apparent sizes. Hidden directories are included; symlinks are not
+followed and nested mounts are excluded, including same-device bind mounts.
+Filesystem UUID and root identity are checked before and after each scan.
+
+Hard-linked files are counted once per drive. Shared allocation appears at the
+nearest displayed common parent as **Shared hard-linked data**, rather than
+being charged to an arbitrary backup snapshot. At the depth limit it is folded
+into that directory's total and reported in its shared-size field. This is
+physical directory allocation, not a prediction of space reclaimed by deleting
+an individual snapshot. Restic's encrypted repository is shown by its on-disk
+directories; it cannot expose the original directories inside encrypted backups.
+
+The service scans drives sequentially at low CPU and idle I/O priority, with a
+50% CPU quota, 512 MiB memory ceiling and five-minute timeout per drive. It skips
+a drive if the common backup-operation lock is already held. It never holds
+that lock during scanning; a backup that starts later can proceed. Live writes
+can cause small accounting differences. Filesystem usage, reserved free space,
+and the signed difference between filesystem usage and directory allocation are
+reported separately in the status table. Disappearing entries are counted.
+
+Snapshots are atomically replaced at `/var/lib/homelab-disk-usage/{drive}.json`.
+Only the latest successful directory result is retained per drive, with the
+latest attempt's status. Offline drives, errors and skipped scans keep their
+last successful result and show a warning. Successful results older than 2.5
+hours are marked stale. The dashboard reads these snapshots every five minutes;
+opening or refreshing it never triggers a drive scan. The time picker does not
+select historical directory results.
+
+The internal `disk-usage` service mounts only the snapshot directory read-only,
+runs without root or Kubernetes credentials, and accepts traffic only from
+Grafana. Infinity 4.1.9 reads its allowlisted endpoints. Business Charts 7.3.0
+renders the sunbursts; both signed plugins are in the versioned read-only plugin
+directory. The installer pins the chart archive's SHA-256, and Grafana validates
+its signature when loading it. Directory names are visible to the existing
+tailnet Grafana viewers; individual filenames and file contents are not exposed.
+
+To install or restore just this feature, copy the sibling files from
+`apps/metrics/host/` to k3s-prod and run `sh install-disk-usage.sh` as root, after
+the existing metrics/Infinity host setup. Then apply `apps/metrics` as below.
+The main `install.sh` includes this step. For collector failures inspect
+`journalctl -u homelab-disk-usage.service`; to request a fresh scan use
+`sudo systemctl start homelab-disk-usage.service`. The snapshot API's `/status`
+and `/directories?drive=primary` endpoints are internal only.
+
+The chart function lives in `disk-sunburst.js`; regenerate its provisioned
+dashboard with `python3 -B apps/metrics/build-disk-dashboard.py`. Validate with
+`python3 -B test/disk-usage.test.py`, `node test/disk-sunburst.test.cjs`, and
+`kubectl --context default apply --dry-run=server -k apps/metrics`.
+
+For rollback, disable and stop `homelab-disk-usage.timer` and its service, remove
+the disk dashboard, datasource, API resources and egress allowance, and restore
+Grafana's previous `grafana-plugins-4.1.9` hostPath before reapplying. The previous
+plugin directory is preserved. Snapshot state can remain for inspection.
+
+Validated on December 12, 2026 with Grafana 13.4.0 and a valid community
+signature for Business Charts 7.3.0. The first completed production pass took
+36 seconds on Primary, 101 seconds on Backup and 45 seconds on Vault. Backup
+and Vault allocation totals matched GNU `du -x -s -B1` exactly; Primary differed
+by 140 KiB during live writes. Every displayed hierarchy reconciled to its
+parent totals. Collector/API regression tests and chart checks passed.
+
 ## Pod and job history
 
 Open [Pod and job health](https://metrics.twin-barley.ts.net/d/pod-job-health/pod-and-job-health) and select a time range. Match a failed Job to its pod by namespace and Job name to see the exit reason, exit code, signal and available termination message. Restart rows use the previous container's finish time. Evictions without a reported time are labeled **First observed**. Warnings show the latest occurrence of each Kubernetes Event. Each table shows up to 2,000 records, newest first.
