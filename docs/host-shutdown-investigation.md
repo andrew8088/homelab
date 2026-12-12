@@ -143,3 +143,14 @@ To restore journald's prior sync policy, remove only
 
 - [Samsung SMART application note, attribute 235](https://semiconductor.samsung.com/resources/others/SSD_Application_Note_SMART_final.pdf)
 - [systemd journald storage and sync configuration](https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html)
+
+## December 10 interruption
+
+The final fsynced sample from the previous boot was at 06:06:40 Toronto time.
+CPU package temperature was 42°C, all reported critical-temperature alarms
+were zero, and the 10-second memory and I/O stall averages were zero. The
+memory controller reported zero corrected and uncorrected errors. The kernel
+journal contained no warning near the cutoff. There was no clean recorder
+stop, shutdown sequence, or retained pstore crash record. Proxmox booted again
+at 07:15. This abrupt loss is consistent with a power-path fault. The
+available telemetry cannot isolate the PSU, motherboard, or upstream power.
