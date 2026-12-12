@@ -55,6 +55,52 @@ class Incremental(unittest.TestCase):
             self.assertEqual((self.first.final/'data'/path).stat().st_ino,(s.final/'data'/path).stat().st_ino)
         self.assertEqual(before,{p:r['metadata'] for p,r in fs.scan(self.first.final/'data',bulk.NAMES).items()})
 
+    def test_directory_move_hashes_only_moved_inode_groups(self):
+        directory = self.source / 'files/before'
+        directory.mkdir()
+        for name in ['document', 'linked-document']:
+            (self.source / 'files' / name).rename(directory / name)
+        baseline = self.snapshot()
+        baseline.execute()
+        self.previous = bulk.load_snapshot(baseline.final)
+        directory.rename(self.source / 'files/after')
+        snapshot = self.snapshot('20261208T160000Z')
+        result = snapshot.execute()
+        self.assertEqual(result['copied_bytes'], 0)
+        self.assertEqual(result['source_bytes_hashed'], len(b'document'))
+        old = baseline.final / 'data/files/before/document'
+        for name in ['document', 'linked-document']:
+            self.assertTrue((snapshot.final / 'data/files/after' / name).samefile(old))
+        self.assertFalse((snapshot.final / 'data/files/before').exists())
+
+    def test_moved_file_with_changed_bytes_gets_independent_copy(self):
+        old = self.source / 'files/other'
+        before = old.stat()
+        new = old.rename(self.source / 'files/moved')
+        new.write_bytes(b'diff')
+        os.utime(new, ns=(before.st_atime_ns, before.st_mtime_ns))
+        snapshot = self.snapshot()
+        result = snapshot.execute()
+        self.assertEqual(result['copied_bytes'], 4)
+        self.assertEqual(result['source_bytes_hashed'], 4)
+        self.assertEqual((snapshot.final / 'data/files/moved').read_bytes(), b'diff')
+        self.assertEqual((self.first.final / 'data/files/other').read_bytes(), b'same')
+
+    def test_ctime_only_requires_matching_content(self):
+        unchanged = self.source / 'files/document'
+        os.chmod(unchanged, unchanged.stat().st_mode)
+        changed = self.source / 'files/other'
+        before = changed.stat()
+        changed.write_bytes(b'diff')
+        os.utime(changed, ns=(before.st_atime_ns, before.st_mtime_ns))
+        snapshot = self.snapshot()
+        result = snapshot.execute()
+        self.assertEqual(result['copied_files'], 1)
+        self.assertEqual(result['source_bytes_hashed'], 12)
+        self.assertEqual((snapshot.final / 'data/files/other').read_bytes(), b'diff')
+        self.assertEqual((self.first.final / 'data/files/other').read_bytes(), b'same')
+        self.assertTrue((snapshot.final / 'data/files/document').samefile(self.first.final / 'data/files/document'))
+
     def test_changed_content_is_independent_and_old_copy_is_preserved(self):
         (self.source/'files/document').write_bytes(b'new data')
         s=self.snapshot();s.execute()

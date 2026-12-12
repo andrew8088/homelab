@@ -130,13 +130,21 @@ class Snapshot:
             if row['metadata']['type'] == 'file':
                 groups[tuple(row['signature'][:2])].append(path)
         self.groups = list(groups.values())
+        # A verified hard-link group has one content hash and one backup inode.
+        previous_by_inode = {}
+        if self.previous:
+            for name, proof in self.previous['proofs'].items():
+                previous_by_inode.setdefault(tuple(proof['source'][:2]), name)
         self.group_plan = []
         used_previous_inodes = {}
         allocated = 0
+        reused_bytes = 0
+        rehashed_bytes = 0
         for index, paths in enumerate(self.groups):
             first = paths[0]
             row = self.initial[first]
             candidate = None
+            source_hash = None
             for name in paths:
                 entry = self.incomplete_inventory.get(name)
                 if entry and entry['metadata'] == row['metadata']:
@@ -146,15 +154,31 @@ class Snapshot:
                         candidate = name
                         break
             if self.previous:
-                for name in paths:
+                old_name = previous_by_inode.get(tuple(row['signature'][:2]))
+                rename_candidate = old_name if old_name not in paths else None
+                candidates = [*paths, rename_candidate] if rename_candidate else paths
+                for name in candidates:
                     previous = self.previous['manifest'].get(name)
                     proof = self.previous['proofs'].get(name)
                     if not previous or not proof or previous['metadata'] != row['metadata']:
                         continue
-                    trusted_equal = self.trusted_source and self.trusted_source['manifest'][name]['sha256'] == previous['sha256']
+                    moved = name == rename_candidate
+                    trusted_equal = self.trusted_source and self.trusted_source['manifest'][first]['sha256'] == previous['sha256']
                     source_equal = proof['source'] == row['signature'][:5]
-                    if not (trusted_equal or source_equal):
-                        continue
+                    if moved or not (trusted_equal or source_equal):
+                        if (self.trusted_source and not trusted_equal) or proof['source'][:4] != row['signature'][:4]:
+                            continue
+                        # Renames and ctime-only changes need one stable read per source inode.
+                        if source_hash is None:
+                            with fs.regular(self.source, first) as (fd, parent, leaf):
+                                sig, _ = self.check_source(first, fd, parent, leaf)
+                                source_hash = fs.digest_fd(fd, sig)
+                                self.check_source(first, fd, parent, leaf)
+                            rehashed_bytes += row['metadata']['size']
+                            if time.monotonic() - self.last_progress > 30:
+                                self.progress('checking-source-hashes', source_bytes_hashed=rehashed_bytes)
+                        if source_hash != previous['sha256']:
+                            continue
                     with fs.regular(self.previous['path'] / 'data', name) as (fd, parent, leaf):
                         sig, md = fs.inspect(fd, parent, leaf)
                         fs.require(md == previous['metadata'], 'Previous snapshot metadata changed')
@@ -166,10 +190,16 @@ class Snapshot:
                         break
             if candidate is None:
                 allocated += row['allocated']
+            else:
+                reused_bytes += row['metadata']['size']
             self.group_plan.append((paths, candidate))
         # New directories, the inode registry, manifest and proof database also
         # consume space when nearly every data file is hard-linked.
         overhead = 2 * 2**30 + len(self.initial) * 16384
+        self.progress('capacity-plan', source_bytes_hashed=rehashed_bytes, reuse_bytes=reused_bytes,
+                      copy_allocated_bytes=allocated, estimated_overhead_bytes=overhead,
+                      projected_free_bytes=shutil.disk_usage(self.destination).free - allocated - overhead,
+                      reserve_bytes=self.reserve)
         self.check_space(allocated + overhead)
         fs.atomic_json(self.partial / 'copy-plan.json', {'group_count': len(self.groups),
                        'groups_to_copy': sum(c is None for _, c in self.group_plan),
