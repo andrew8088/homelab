@@ -26,7 +26,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Four directory levels, refreshed hourly. Hover for paths and sizes; click to zoom. **Shared hard-linked data is counted once at its common parent.** Small branches become Other; the filterable table below retains every directory. Panel full-screen view gives labels more room."
+        "content": "Up to ten directory levels, refreshed hourly. Hover for paths and sizes; click to zoom. **Shared hard-linked data is counted once at its common parent.** Small branches become Other; search all directories with Directory filter and use Table page for results. Panel full-screen view gives labels more room."
       }
     },
     {
@@ -385,7 +385,7 @@
           "source": "url",
           "parser": "backend",
           "format": "table",
-          "url": "/directories?drive=primary",
+          "url": "/directories?drive=primary&view=chart",
           "columns": [
             {
               "selector": "id",
@@ -467,7 +467,7 @@
         "editorMode": "code",
         "renderer": "svg",
         "map": "none",
-        "getOption": "// Business Charts function. Regenerate disks.json with build-disk-dashboard.py.\nconst frame = context.panel.data.series[0];\nconst rows = frame ? Array.from({ length: frame.length }, (_, i) =>\n  Object.fromEntries(frame.fields.map(f => [f.name, f.values[i]]))) : [];\nconst root = rows.find(r => !r.parent);\nconst text = context.grafana.theme.isDark ? '#d8d9df' : '#202226';\nconst muted = context.grafana.theme.isDark ? '#a6adb8' : '#59616f';\nconst bytes = value => {\n  if (!Number.isFinite(Number(value))) return '\u2014';\n  let number = Number(value), unit = 0;\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];\n  while (Math.abs(number) >= 1024 && unit < units.length - 1) { number /= 1024; unit++; }\n  return `${number.toFixed(unit ? 1 : 0)} ${units[unit]}`;\n};\nif (!root || !root.last_success) return {\n  graphic: [{type:'text', left:'center', top:'middle', style:{text:'Awaiting first successful scan', fill:muted, fontSize:14}}],\n  series: []\n};\nconst nodes = new Map(rows.map(r => [r.id, {...r, value:Number(r.bytes), children:[]} ]));\nfor (const node of nodes.values()) if (node.parent && nodes.has(node.parent)) nodes.get(node.parent).children.push(node);\nconst palette = ['#5794f2', '#73bf69', '#ff9830', '#b877d9', '#56c2c9', '#f2495c', '#e0b400', '#8e9ff5'];\nconst color = name => {\n  let hash = 0;\n  for (const ch of name) hash = ((hash * 31) + ch.codePointAt(0)) >>> 0;\n  return palette[hash % palette.length];\n};\nfunction compact(node) {\n  const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);\n  const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));\n  const shown = sorted.slice(0, 12);\n  if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,\n    value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});\n  return {name:node.name, path:node.path, value:node.value, kind:node.kind,\n    shared_bytes:node.shared_bytes, itemStyle:{color:chosen},\n    children:shown.map(child => compact(child))};\n}\nconst tree = nodes.get(root.id).children.filter(n => n.value > 0)\n  .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));\n// Bound the first ring too; the exact unabridged directory rows remain in the table.\nconst visible = tree.slice(0,12).map(n => compact(n));\nif (tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,\n  value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});\nconst status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} \u00b7 showing last successful scan`;\nconst age = Math.floor(Number(root.age_seconds) / 60);\nreturn {\n  backgroundColor:'transparent', animation:false,\n  tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {\n    const d=p.data;\n    return `${d.path}\\n${d.name}\\n${bytes(d.value)} \u00b7 ${(100*d.value/root.bytes).toFixed(2)}% of directory allocation` +\n      (d.kind==='shared' ? '\\nShared across hard links; counted once' : '') +\n      (d.kind==='directory' && d.shared_bytes ? `\\nIncludes ${bytes(d.shared_bytes)} shared here` : '');\n  }},\n  graphic:[\n    {type:'text', left:'center', top:8, style:{text:status, fill:root.status==='ok'?muted:'#ff9830', fontSize:12}},\n    {type:'text', left:'center', top:'47%', silent:true, style:{text:bytes(root.bytes), fill:text, fontSize:19, fontWeight:600}},\n    {type:'text', left:'center', bottom:24, silent:true, style:{text:`${bytes(root.available_bytes)} available \u00b7 ${age} min old`, fill:muted, fontSize:12}},\n    {type:'text', left:'center', bottom:6, silent:true, style:{text:'Click a directory to zoom \u00b7 center to return', fill:muted, fontSize:11}}\n  ],\n  series:[{type:'sunburst', data:visible, center:['50%','49%'], radius:['24%','88%'],\n    nodeClick:'rootToNode', sort:null, emphasis:{focus:'ancestor'},\n    labelLayout:{hideOverlap:true},\n    itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},\n    label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',\n      formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'\u2026' : p.name},\n    levels:[{}, {r0:'24%',r:'40%'}, {r0:'40%',r:'56%'}, {r0:'56%',r:'72%'}, {r0:'72%',r:'88%'}]\n  }]\n};\n"
+        "getOption": "// Business Charts function. Regenerate disks.json with build-disk-dashboard.py.\nconst frame = context.panel.data.series[0];\nconst rows = frame ? Array.from({ length: frame.length }, (_, i) =>\n  Object.fromEntries(frame.fields.map(f => [f.name, f.values[i]]))) : [];\nconst root = rows.find(r => !r.parent);\nconst text = context.grafana.theme.isDark ? '#d8d9df' : '#202226';\nconst muted = context.grafana.theme.isDark ? '#a6adb8' : '#59616f';\nconst bytes = value => {\n  if (!Number.isFinite(Number(value))) return '\u2014';\n  let number = Number(value), unit = 0;\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];\n  while (Math.abs(number) >= 1024 && unit < units.length - 1) { number /= 1024; unit++; }\n  return `${number.toFixed(unit ? 1 : 0)} ${units[unit]}`;\n};\nif (!root || !root.last_success) return {\n  graphic: [{type:'text', left:'center', top:'middle', style:{text:'Awaiting first successful scan', fill:muted, fontSize:14}}],\n  series: []\n};\nconst nodes = new Map(rows.map(r => [r.id, {...r, value:Number(r.bytes), children:[]} ]));\nfor (const node of nodes.values()) if (node.parent && nodes.has(node.parent)) nodes.get(node.parent).children.push(node);\nconst palette = ['#5794f2', '#73bf69', '#ff9830', '#b877d9', '#56c2c9', '#f2495c', '#e0b400', '#8e9ff5'];\nconst color = name => {\n  let hash = 0;\n  for (const ch of name) hash = ((hash * 31) + ch.codePointAt(0)) >>> 0;\n  return palette[hash % palette.length];\n};\nfunction compact(node) {\n  const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);\n  const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));\n  if (sorted.some(n => n.kind === 'other')) return {name:node.name, path:node.path, value:node.value,\n    kind:node.kind, shared_bytes:node.shared_bytes, itemStyle:{color:chosen}, children:sorted.map(compact)};\n  const shown = sorted.slice(0, 12);\n  if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,\n    value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});\n  return {name:node.name, path:node.path, value:node.value, kind:node.kind,\n    shared_bytes:node.shared_bytes, itemStyle:{color:chosen},\n    children:shown.map(child => compact(child))};\n}\nconst tree = nodes.get(root.id).children.filter(n => n.value > 0)\n  .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));\n// Bound the first ring too; the exact unabridged directory rows remain in the table.\nconst precomputed = tree.some(n => n.kind === 'other');\nconst visible = (precomputed ? tree : tree.slice(0,12)).map(n => compact(n));\nif (!precomputed && tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,\n  value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});\nconst status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} \u00b7 showing last successful scan`;\nconst age = Math.floor(Number(root.age_seconds) / 60);\nconst depth = Math.max(1, Math.min(10, rows.reduce((max, row) => Math.max(max, Number(row.depth) || 0), 0)));\nconst levels = [{}, ...Array.from({length:depth}, (_, index) => ({\n  r0:`${24 + 64 * index / depth}%`, r:`${24 + 64 * (index + 1) / depth}%`\n}))];\nreturn {\n  backgroundColor:'transparent', animation:false,\n  tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {\n    const d=p.data;\n    return `${d.path}\\n${d.name}\\n${bytes(d.value)} \u00b7 ${(100*d.value/root.bytes).toFixed(2)}% of directory allocation` +\n      (d.kind==='shared' ? '\\nShared across hard links; counted once' : '') +\n      (d.kind==='directory' && d.shared_bytes ? `\\nIncludes ${bytes(d.shared_bytes)} shared here` : '');\n  }},\n  graphic:[\n    {type:'text', left:'center', top:8, style:{text:status, fill:root.status==='ok'?muted:'#ff9830', fontSize:12}},\n    {type:'text', left:'center', top:'47%', silent:true, style:{text:bytes(root.bytes), fill:text, fontSize:19, fontWeight:600}},\n    {type:'text', left:'center', bottom:24, silent:true, style:{text:`${bytes(root.available_bytes)} available \u00b7 ${age} min old`, fill:muted, fontSize:12}},\n    {type:'text', left:'center', bottom:6, silent:true, style:{text:'Click a directory to zoom \u00b7 center to return', fill:muted, fontSize:11}}\n  ],\n  series:[{type:'sunburst', data:visible, center:['50%','49%'], radius:['24%','88%'],\n    nodeClick:'rootToNode', sort:null, emphasis:{focus:'ancestor'},\n    labelLayout:{hideOverlap:true},\n    itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},\n    label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',\n      formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'\u2026' : p.name},\n    levels\n  }]\n};\n"
       },
       "fieldConfig": {
         "defaults": {},
@@ -499,7 +499,7 @@
           "source": "url",
           "parser": "backend",
           "format": "table",
-          "url": "/directories?drive=backup",
+          "url": "/directories?drive=backup&view=chart",
           "columns": [
             {
               "selector": "id",
@@ -581,7 +581,7 @@
         "editorMode": "code",
         "renderer": "svg",
         "map": "none",
-        "getOption": "// Business Charts function. Regenerate disks.json with build-disk-dashboard.py.\nconst frame = context.panel.data.series[0];\nconst rows = frame ? Array.from({ length: frame.length }, (_, i) =>\n  Object.fromEntries(frame.fields.map(f => [f.name, f.values[i]]))) : [];\nconst root = rows.find(r => !r.parent);\nconst text = context.grafana.theme.isDark ? '#d8d9df' : '#202226';\nconst muted = context.grafana.theme.isDark ? '#a6adb8' : '#59616f';\nconst bytes = value => {\n  if (!Number.isFinite(Number(value))) return '\u2014';\n  let number = Number(value), unit = 0;\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];\n  while (Math.abs(number) >= 1024 && unit < units.length - 1) { number /= 1024; unit++; }\n  return `${number.toFixed(unit ? 1 : 0)} ${units[unit]}`;\n};\nif (!root || !root.last_success) return {\n  graphic: [{type:'text', left:'center', top:'middle', style:{text:'Awaiting first successful scan', fill:muted, fontSize:14}}],\n  series: []\n};\nconst nodes = new Map(rows.map(r => [r.id, {...r, value:Number(r.bytes), children:[]} ]));\nfor (const node of nodes.values()) if (node.parent && nodes.has(node.parent)) nodes.get(node.parent).children.push(node);\nconst palette = ['#5794f2', '#73bf69', '#ff9830', '#b877d9', '#56c2c9', '#f2495c', '#e0b400', '#8e9ff5'];\nconst color = name => {\n  let hash = 0;\n  for (const ch of name) hash = ((hash * 31) + ch.codePointAt(0)) >>> 0;\n  return palette[hash % palette.length];\n};\nfunction compact(node) {\n  const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);\n  const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));\n  const shown = sorted.slice(0, 12);\n  if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,\n    value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});\n  return {name:node.name, path:node.path, value:node.value, kind:node.kind,\n    shared_bytes:node.shared_bytes, itemStyle:{color:chosen},\n    children:shown.map(child => compact(child))};\n}\nconst tree = nodes.get(root.id).children.filter(n => n.value > 0)\n  .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));\n// Bound the first ring too; the exact unabridged directory rows remain in the table.\nconst visible = tree.slice(0,12).map(n => compact(n));\nif (tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,\n  value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});\nconst status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} \u00b7 showing last successful scan`;\nconst age = Math.floor(Number(root.age_seconds) / 60);\nreturn {\n  backgroundColor:'transparent', animation:false,\n  tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {\n    const d=p.data;\n    return `${d.path}\\n${d.name}\\n${bytes(d.value)} \u00b7 ${(100*d.value/root.bytes).toFixed(2)}% of directory allocation` +\n      (d.kind==='shared' ? '\\nShared across hard links; counted once' : '') +\n      (d.kind==='directory' && d.shared_bytes ? `\\nIncludes ${bytes(d.shared_bytes)} shared here` : '');\n  }},\n  graphic:[\n    {type:'text', left:'center', top:8, style:{text:status, fill:root.status==='ok'?muted:'#ff9830', fontSize:12}},\n    {type:'text', left:'center', top:'47%', silent:true, style:{text:bytes(root.bytes), fill:text, fontSize:19, fontWeight:600}},\n    {type:'text', left:'center', bottom:24, silent:true, style:{text:`${bytes(root.available_bytes)} available \u00b7 ${age} min old`, fill:muted, fontSize:12}},\n    {type:'text', left:'center', bottom:6, silent:true, style:{text:'Click a directory to zoom \u00b7 center to return', fill:muted, fontSize:11}}\n  ],\n  series:[{type:'sunburst', data:visible, center:['50%','49%'], radius:['24%','88%'],\n    nodeClick:'rootToNode', sort:null, emphasis:{focus:'ancestor'},\n    labelLayout:{hideOverlap:true},\n    itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},\n    label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',\n      formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'\u2026' : p.name},\n    levels:[{}, {r0:'24%',r:'40%'}, {r0:'40%',r:'56%'}, {r0:'56%',r:'72%'}, {r0:'72%',r:'88%'}]\n  }]\n};\n"
+        "getOption": "// Business Charts function. Regenerate disks.json with build-disk-dashboard.py.\nconst frame = context.panel.data.series[0];\nconst rows = frame ? Array.from({ length: frame.length }, (_, i) =>\n  Object.fromEntries(frame.fields.map(f => [f.name, f.values[i]]))) : [];\nconst root = rows.find(r => !r.parent);\nconst text = context.grafana.theme.isDark ? '#d8d9df' : '#202226';\nconst muted = context.grafana.theme.isDark ? '#a6adb8' : '#59616f';\nconst bytes = value => {\n  if (!Number.isFinite(Number(value))) return '\u2014';\n  let number = Number(value), unit = 0;\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];\n  while (Math.abs(number) >= 1024 && unit < units.length - 1) { number /= 1024; unit++; }\n  return `${number.toFixed(unit ? 1 : 0)} ${units[unit]}`;\n};\nif (!root || !root.last_success) return {\n  graphic: [{type:'text', left:'center', top:'middle', style:{text:'Awaiting first successful scan', fill:muted, fontSize:14}}],\n  series: []\n};\nconst nodes = new Map(rows.map(r => [r.id, {...r, value:Number(r.bytes), children:[]} ]));\nfor (const node of nodes.values()) if (node.parent && nodes.has(node.parent)) nodes.get(node.parent).children.push(node);\nconst palette = ['#5794f2', '#73bf69', '#ff9830', '#b877d9', '#56c2c9', '#f2495c', '#e0b400', '#8e9ff5'];\nconst color = name => {\n  let hash = 0;\n  for (const ch of name) hash = ((hash * 31) + ch.codePointAt(0)) >>> 0;\n  return palette[hash % palette.length];\n};\nfunction compact(node) {\n  const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);\n  const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));\n  if (sorted.some(n => n.kind === 'other')) return {name:node.name, path:node.path, value:node.value,\n    kind:node.kind, shared_bytes:node.shared_bytes, itemStyle:{color:chosen}, children:sorted.map(compact)};\n  const shown = sorted.slice(0, 12);\n  if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,\n    value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});\n  return {name:node.name, path:node.path, value:node.value, kind:node.kind,\n    shared_bytes:node.shared_bytes, itemStyle:{color:chosen},\n    children:shown.map(child => compact(child))};\n}\nconst tree = nodes.get(root.id).children.filter(n => n.value > 0)\n  .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));\n// Bound the first ring too; the exact unabridged directory rows remain in the table.\nconst precomputed = tree.some(n => n.kind === 'other');\nconst visible = (precomputed ? tree : tree.slice(0,12)).map(n => compact(n));\nif (!precomputed && tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,\n  value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});\nconst status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} \u00b7 showing last successful scan`;\nconst age = Math.floor(Number(root.age_seconds) / 60);\nconst depth = Math.max(1, Math.min(10, rows.reduce((max, row) => Math.max(max, Number(row.depth) || 0), 0)));\nconst levels = [{}, ...Array.from({length:depth}, (_, index) => ({\n  r0:`${24 + 64 * index / depth}%`, r:`${24 + 64 * (index + 1) / depth}%`\n}))];\nreturn {\n  backgroundColor:'transparent', animation:false,\n  tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {\n    const d=p.data;\n    return `${d.path}\\n${d.name}\\n${bytes(d.value)} \u00b7 ${(100*d.value/root.bytes).toFixed(2)}% of directory allocation` +\n      (d.kind==='shared' ? '\\nShared across hard links; counted once' : '') +\n      (d.kind==='directory' && d.shared_bytes ? `\\nIncludes ${bytes(d.shared_bytes)} shared here` : '');\n  }},\n  graphic:[\n    {type:'text', left:'center', top:8, style:{text:status, fill:root.status==='ok'?muted:'#ff9830', fontSize:12}},\n    {type:'text', left:'center', top:'47%', silent:true, style:{text:bytes(root.bytes), fill:text, fontSize:19, fontWeight:600}},\n    {type:'text', left:'center', bottom:24, silent:true, style:{text:`${bytes(root.available_bytes)} available \u00b7 ${age} min old`, fill:muted, fontSize:12}},\n    {type:'text', left:'center', bottom:6, silent:true, style:{text:'Click a directory to zoom \u00b7 center to return', fill:muted, fontSize:11}}\n  ],\n  series:[{type:'sunburst', data:visible, center:['50%','49%'], radius:['24%','88%'],\n    nodeClick:'rootToNode', sort:null, emphasis:{focus:'ancestor'},\n    labelLayout:{hideOverlap:true},\n    itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},\n    label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',\n      formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'\u2026' : p.name},\n    levels\n  }]\n};\n"
       },
       "fieldConfig": {
         "defaults": {},
@@ -613,7 +613,7 @@
           "source": "url",
           "parser": "backend",
           "format": "table",
-          "url": "/directories?drive=vault",
+          "url": "/directories?drive=vault&view=chart",
           "columns": [
             {
               "selector": "id",
@@ -695,10 +695,81 @@
         "editorMode": "code",
         "renderer": "svg",
         "map": "none",
-        "getOption": "// Business Charts function. Regenerate disks.json with build-disk-dashboard.py.\nconst frame = context.panel.data.series[0];\nconst rows = frame ? Array.from({ length: frame.length }, (_, i) =>\n  Object.fromEntries(frame.fields.map(f => [f.name, f.values[i]]))) : [];\nconst root = rows.find(r => !r.parent);\nconst text = context.grafana.theme.isDark ? '#d8d9df' : '#202226';\nconst muted = context.grafana.theme.isDark ? '#a6adb8' : '#59616f';\nconst bytes = value => {\n  if (!Number.isFinite(Number(value))) return '\u2014';\n  let number = Number(value), unit = 0;\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];\n  while (Math.abs(number) >= 1024 && unit < units.length - 1) { number /= 1024; unit++; }\n  return `${number.toFixed(unit ? 1 : 0)} ${units[unit]}`;\n};\nif (!root || !root.last_success) return {\n  graphic: [{type:'text', left:'center', top:'middle', style:{text:'Awaiting first successful scan', fill:muted, fontSize:14}}],\n  series: []\n};\nconst nodes = new Map(rows.map(r => [r.id, {...r, value:Number(r.bytes), children:[]} ]));\nfor (const node of nodes.values()) if (node.parent && nodes.has(node.parent)) nodes.get(node.parent).children.push(node);\nconst palette = ['#5794f2', '#73bf69', '#ff9830', '#b877d9', '#56c2c9', '#f2495c', '#e0b400', '#8e9ff5'];\nconst color = name => {\n  let hash = 0;\n  for (const ch of name) hash = ((hash * 31) + ch.codePointAt(0)) >>> 0;\n  return palette[hash % palette.length];\n};\nfunction compact(node) {\n  const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);\n  const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));\n  const shown = sorted.slice(0, 12);\n  if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,\n    value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});\n  return {name:node.name, path:node.path, value:node.value, kind:node.kind,\n    shared_bytes:node.shared_bytes, itemStyle:{color:chosen},\n    children:shown.map(child => compact(child))};\n}\nconst tree = nodes.get(root.id).children.filter(n => n.value > 0)\n  .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));\n// Bound the first ring too; the exact unabridged directory rows remain in the table.\nconst visible = tree.slice(0,12).map(n => compact(n));\nif (tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,\n  value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});\nconst status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} \u00b7 showing last successful scan`;\nconst age = Math.floor(Number(root.age_seconds) / 60);\nreturn {\n  backgroundColor:'transparent', animation:false,\n  tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {\n    const d=p.data;\n    return `${d.path}\\n${d.name}\\n${bytes(d.value)} \u00b7 ${(100*d.value/root.bytes).toFixed(2)}% of directory allocation` +\n      (d.kind==='shared' ? '\\nShared across hard links; counted once' : '') +\n      (d.kind==='directory' && d.shared_bytes ? `\\nIncludes ${bytes(d.shared_bytes)} shared here` : '');\n  }},\n  graphic:[\n    {type:'text', left:'center', top:8, style:{text:status, fill:root.status==='ok'?muted:'#ff9830', fontSize:12}},\n    {type:'text', left:'center', top:'47%', silent:true, style:{text:bytes(root.bytes), fill:text, fontSize:19, fontWeight:600}},\n    {type:'text', left:'center', bottom:24, silent:true, style:{text:`${bytes(root.available_bytes)} available \u00b7 ${age} min old`, fill:muted, fontSize:12}},\n    {type:'text', left:'center', bottom:6, silent:true, style:{text:'Click a directory to zoom \u00b7 center to return', fill:muted, fontSize:11}}\n  ],\n  series:[{type:'sunburst', data:visible, center:['50%','49%'], radius:['24%','88%'],\n    nodeClick:'rootToNode', sort:null, emphasis:{focus:'ancestor'},\n    labelLayout:{hideOverlap:true},\n    itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},\n    label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',\n      formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'\u2026' : p.name},\n    levels:[{}, {r0:'24%',r:'40%'}, {r0:'40%',r:'56%'}, {r0:'56%',r:'72%'}, {r0:'72%',r:'88%'}]\n  }]\n};\n"
+        "getOption": "// Business Charts function. Regenerate disks.json with build-disk-dashboard.py.\nconst frame = context.panel.data.series[0];\nconst rows = frame ? Array.from({ length: frame.length }, (_, i) =>\n  Object.fromEntries(frame.fields.map(f => [f.name, f.values[i]]))) : [];\nconst root = rows.find(r => !r.parent);\nconst text = context.grafana.theme.isDark ? '#d8d9df' : '#202226';\nconst muted = context.grafana.theme.isDark ? '#a6adb8' : '#59616f';\nconst bytes = value => {\n  if (!Number.isFinite(Number(value))) return '\u2014';\n  let number = Number(value), unit = 0;\n  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];\n  while (Math.abs(number) >= 1024 && unit < units.length - 1) { number /= 1024; unit++; }\n  return `${number.toFixed(unit ? 1 : 0)} ${units[unit]}`;\n};\nif (!root || !root.last_success) return {\n  graphic: [{type:'text', left:'center', top:'middle', style:{text:'Awaiting first successful scan', fill:muted, fontSize:14}}],\n  series: []\n};\nconst nodes = new Map(rows.map(r => [r.id, {...r, value:Number(r.bytes), children:[]} ]));\nfor (const node of nodes.values()) if (node.parent && nodes.has(node.parent)) nodes.get(node.parent).children.push(node);\nconst palette = ['#5794f2', '#73bf69', '#ff9830', '#b877d9', '#56c2c9', '#f2495c', '#e0b400', '#8e9ff5'];\nconst color = name => {\n  let hash = 0;\n  for (const ch of name) hash = ((hash * 31) + ch.codePointAt(0)) >>> 0;\n  return palette[hash % palette.length];\n};\nfunction compact(node) {\n  const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);\n  const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));\n  if (sorted.some(n => n.kind === 'other')) return {name:node.name, path:node.path, value:node.value,\n    kind:node.kind, shared_bytes:node.shared_bytes, itemStyle:{color:chosen}, children:sorted.map(compact)};\n  const shown = sorted.slice(0, 12);\n  if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,\n    value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});\n  return {name:node.name, path:node.path, value:node.value, kind:node.kind,\n    shared_bytes:node.shared_bytes, itemStyle:{color:chosen},\n    children:shown.map(child => compact(child))};\n}\nconst tree = nodes.get(root.id).children.filter(n => n.value > 0)\n  .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));\n// Bound the first ring too; the exact unabridged directory rows remain in the table.\nconst precomputed = tree.some(n => n.kind === 'other');\nconst visible = (precomputed ? tree : tree.slice(0,12)).map(n => compact(n));\nif (!precomputed && tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,\n  value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});\nconst status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} \u00b7 showing last successful scan`;\nconst age = Math.floor(Number(root.age_seconds) / 60);\nconst depth = Math.max(1, Math.min(10, rows.reduce((max, row) => Math.max(max, Number(row.depth) || 0), 0)));\nconst levels = [{}, ...Array.from({length:depth}, (_, index) => ({\n  r0:`${24 + 64 * index / depth}%`, r:`${24 + 64 * (index + 1) / depth}%`\n}))];\nreturn {\n  backgroundColor:'transparent', animation:false,\n  tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {\n    const d=p.data;\n    return `${d.path}\\n${d.name}\\n${bytes(d.value)} \u00b7 ${(100*d.value/root.bytes).toFixed(2)}% of directory allocation` +\n      (d.kind==='shared' ? '\\nShared across hard links; counted once' : '') +\n      (d.kind==='directory' && d.shared_bytes ? `\\nIncludes ${bytes(d.shared_bytes)} shared here` : '');\n  }},\n  graphic:[\n    {type:'text', left:'center', top:8, style:{text:status, fill:root.status==='ok'?muted:'#ff9830', fontSize:12}},\n    {type:'text', left:'center', top:'47%', silent:true, style:{text:bytes(root.bytes), fill:text, fontSize:19, fontWeight:600}},\n    {type:'text', left:'center', bottom:24, silent:true, style:{text:`${bytes(root.available_bytes)} available \u00b7 ${age} min old`, fill:muted, fontSize:12}},\n    {type:'text', left:'center', bottom:6, silent:true, style:{text:'Click a directory to zoom \u00b7 center to return', fill:muted, fontSize:11}}\n  ],\n  series:[{type:'sunburst', data:visible, center:['50%','49%'], radius:['24%','88%'],\n    nodeClick:'rootToNode', sort:null, emphasis:{focus:'ancestor'},\n    labelLayout:{hideOverlap:true},\n    itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},\n    label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',\n      formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'\u2026' : p.name},\n    levels\n  }]\n};\n"
       },
       "fieldConfig": {
         "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "Directory search results",
+      "type": "table",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "homelab-disks"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "homelab-disks"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/directory-status?drive=${drive}&page=${page:percentencode}&search=${search:percentencode}",
+          "columns": [
+            {
+              "selector": "matching_entries",
+              "text": "Matching entries",
+              "type": "number"
+            },
+            {
+              "selector": "page",
+              "text": "Page",
+              "type": "number"
+            },
+            {
+              "selector": "pages",
+              "text": "Pages",
+              "type": "number"
+            },
+            {
+              "selector": "page_size",
+              "text": "Rows per page",
+              "type": "number"
+            }
+          ],
+          "url_options": {
+            "method": "GET",
+            "headers": [],
+            "params": []
+          },
+          "filters": [],
+          "root_selector": "",
+          "global_query_id": ""
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
         "overrides": []
       }
     },
@@ -721,7 +792,7 @@
           "source": "url",
           "parser": "backend",
           "format": "table",
-          "url": "/directories?drive=${drive}",
+          "url": "/directories?drive=${drive}&page=${page:percentencode}&search=${search:percentencode}",
           "columns": [
             {
               "selector": "path",
@@ -761,7 +832,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 27,
         "w": 24,
         "h": 13
       },
@@ -819,7 +890,7 @@
           }
         ]
       },
-      "description": "Includes synthetic file/metadata and shared-data groups. Parent sizes include children; do not sum the whole table.",
+      "description": "Up to 2,000 entries per page. Directory filter searches the full index; column filters affect this page. Parent sizes include children; do not sum the table.",
       "transformations": [
         {
           "id": "organize",
@@ -866,6 +937,28 @@
         ],
         "includeAll": false,
         "multi": false
+      },
+      {
+        "name": "search",
+        "label": "Directory filter",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      },
+      {
+        "name": "page",
+        "label": "Table page",
+        "type": "textbox",
+        "query": "1",
+        "current": {
+          "text": "1",
+          "value": "1"
+        },
+        "options": []
       }
     ]
   }

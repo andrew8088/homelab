@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -18,7 +19,7 @@ DRIVES = {
     'vault': ('/mnt/vault', 'c74c20bf-0406-4e09-9280-443c249aae6b'),
 }
 OUT = Path('/var/lib/homelab-disk-usage')
-DEPTH = 4
+DEPTH = 10
 SCAN_TIMEOUT = 300
 BACKUP_LOCK = Path('/run/lock/homelab-backup-operation.lock')
 
@@ -152,7 +153,7 @@ def scan(drive):
     if identity(mount, uuid) != before:
         raise RuntimeError('Filesystem identity changed during scan')
     fs = os.statvfs(mount)
-    data.update(version=1, drive=drive, mountpoint=mount, status='ok', attempted_at=started,
+    data.update(version=1, max_depth=DEPTH, drive=drive, mountpoint=mount, status='ok', attempted_at=started,
                 last_success=time.time(), duration_seconds=round(time.time() - started, 2),
                 capacity_bytes=fs.f_blocks * fs.f_frsize,
                 used_bytes=(fs.f_blocks - fs.f_bfree) * fs.f_frsize,
@@ -182,6 +183,36 @@ def previous(path, drive):
     if path.exists():
         return json.loads(path.read_text())
     return dict(version=1, drive=drive, mountpoint=DRIVES[drive][0], rows=[], last_success=0)
+
+
+def index_snapshot(drive, data):
+    """Publish a read-only directory index; keep the status JSON small."""
+    meta = {key: value for key, value in data.items() if key != 'rows'}
+    meta['directory_entries'] = len(data['rows'])
+    fd, filename = tempfile.mkstemp(prefix=drive + '-', suffix='.sqlite', dir=OUT)
+    os.close(fd)
+    try:
+        db = sqlite3.connect(filename)
+        try:
+            db.execute('CREATE TABLE directory (id TEXT PRIMARY KEY, parent TEXT, name TEXT, path TEXT, '
+                       'depth INTEGER, kind TEXT, bytes INTEGER, direct_bytes INTEGER, shared_bytes INTEGER)')
+            columns = ('id', 'parent', 'name', 'path', 'depth', 'kind', 'bytes', 'direct_bytes', 'shared_bytes')
+            db.executemany('INSERT INTO directory VALUES (?,?,?,?,?,?,?,?,?)',
+                           (tuple(row.get(key, 0 if key.endswith('bytes') else '') for key in columns)
+                            for row in data['rows']))
+            db.execute('CREATE INDEX directory_children ON directory(parent, bytes DESC, id)')
+            db.execute('CREATE INDEX directory_sizes ON directory(bytes DESC, id)')
+            db.execute('CREATE TABLE metadata (json TEXT)')
+            db.execute('INSERT INTO metadata VALUES (?)', (json.dumps(meta),))
+            db.commit()
+        finally:
+            db.close()
+        os.chmod(filename, 0o644)
+        os.replace(filename, OUT / (drive + '.sqlite'))
+    finally:
+        if os.path.exists(filename):
+            os.unlink(filename)
+    return meta
 
 
 def backup_active():
@@ -233,8 +264,22 @@ def collect():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--scan', choices=DRIVES)
+    parser.add_argument('--index-existing', action='store_true', help='Migrate existing JSON snapshots without rescanning')
     args = parser.parse_args()
-    if args.scan:
-        print(json.dumps(scan(args.scan), separators=(',', ':')))
+    if args.index_existing:
+        with open(OUT / 'collector.lock', 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for drive in DRIVES:
+                path = OUT / (drive + '.json')
+                data = previous(path, drive)
+                if data.get('rows'):
+                    publish(path, index_snapshot(drive, data))
+                    del data
+    elif args.scan:
+        started = time.monotonic()
+        data = scan(args.scan)
+        meta = index_snapshot(args.scan, data)
+        meta['duration_seconds'] = round(time.monotonic() - started, 2)
+        print(json.dumps(meta, separators=(',', ':')))
     else:
         collect()

@@ -27,6 +27,8 @@ const color = name => {
 function compact(node) {
   const chosen = node.kind === 'shared' ? '#8c8f99' : node.kind === 'contents' ? '#59616f' : color(node.name);
   const sorted = node.children.filter(n => n.value > 0).sort((a,b) => b.value - a.value || a.name.localeCompare(b.name));
+  if (sorted.some(n => n.kind === 'other')) return {name:node.name, path:node.path, value:node.value,
+    kind:node.kind, shared_bytes:node.shared_bytes, itemStyle:{color:chosen}, children:sorted.map(compact)};
   const shown = sorted.slice(0, 12);
   if (sorted.length > 12) shown.push({name:`Other (${sorted.length - 12} branches)`, path:node.path,
     value:sorted.slice(12).reduce((sum,n) => sum+n.value,0), kind:'other', children:[]});
@@ -37,11 +39,16 @@ function compact(node) {
 const tree = nodes.get(root.id).children.filter(n => n.value > 0)
   .sort((a,b) => b.value-a.value || a.name.localeCompare(b.name));
 // Bound the first ring too; the exact unabridged directory rows remain in the table.
-const visible = tree.slice(0,12).map(n => compact(n));
-if (tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,
+const precomputed = tree.some(n => n.kind === 'other');
+const visible = (precomputed ? tree : tree.slice(0,12)).map(n => compact(n));
+if (!precomputed && tree.length > 12) visible.push({name:`Other (${tree.length-12} branches)`, path:root.path,
   value:tree.slice(12).reduce((sum,n)=>sum+n.value,0), kind:'other', itemStyle:{color:'#6e7685'}});
 const status = root.status === 'ok' ? 'Hourly snapshot' : `${root.status.toUpperCase()} · showing last successful scan`;
 const age = Math.floor(Number(root.age_seconds) / 60);
+const depth = Math.max(1, Math.min(10, rows.reduce((max, row) => Math.max(max, Number(row.depth) || 0), 0)));
+const levels = [{}, ...Array.from({length:depth}, (_, index) => ({
+  r0:`${24 + 64 * index / depth}%`, r:`${24 + 64 * (index + 1) / depth}%`
+}))];
 return {
   backgroundColor:'transparent', animation:false,
   tooltip:{trigger:'item', renderMode:'richText', confine:true, formatter:p => {
@@ -62,6 +69,6 @@ return {
     itemStyle:{borderColor:context.grafana.theme.isDark?'#181b1f':'#ffffff', borderWidth:1.5},
     label:{rotate:'tangential', color:text, fontSize:11, overflow:'truncate',
       formatter:p => p.data.value/root.bytes<0.02 ? ' ' : p.name.length>22 ? p.name.slice(0,21)+'…' : p.name},
-    levels:[{}, {r0:'24%',r:'40%'}, {r0:'40%',r:'56%'}, {r0:'56%',r:'72%'}, {r0:'72%',r:'88%'}]
+    levels
   }]
 };

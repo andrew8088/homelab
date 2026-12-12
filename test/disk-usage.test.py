@@ -1,4 +1,5 @@
 import importlib.util
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -47,7 +48,7 @@ class DirectoryAccounting(unittest.TestCase):
             payload = first / 'private-filename.jpg'
             payload.write_bytes(b'x' * 20000)
             os.link(payload, second / 'same-data.jpg')
-            deep = first / 'deep' / 'deeper'
+            deep = first.joinpath(*(f'level_{level}' for level in range(5, 13)))
             deep.mkdir(parents=True)
             (deep / 'deep-file').write_bytes(b'y' * 10000)
             sparse = root / 'sparse'
@@ -65,13 +66,16 @@ class DirectoryAccounting(unittest.TestCase):
             self.assertEqual(shared[0]['path'], str(root / 'snapshots'))
             self.assertEqual(shared[0]['bytes'], payload.stat().st_blocks * 512)
             self.assertLess(result['directory_bytes'], 2**30)
-            self.assertLessEqual(max(r['depth'] for r in rows), 4)
+            self.assertEqual(max(r['depth'] for r in rows), 10)
+            self.assertTrue(any(r['depth'] == 10 and r['kind'] == 'directory' for r in rows))
             encoded = json.dumps(rows)
             self.assertNotIn('private-filename', encoded)
             self.assertNotIn('deep-file', encoded)
             self.assertNotIn('shortcut', encoded)
+            self.assertNotIn('level_11', encoded)
+            self.assertNotIn('level_12', encoded)
             for row in rows:
-                if row['kind'] == 'directory' and row['depth'] < 4:
+                if row['kind'] == 'directory' and row['depth'] < 10:
                     self.assertEqual(row['bytes'], sum(r['bytes'] for r in rows if r['parent'] == row['id']))
 
     def test_nested_mount_is_excluded_even_on_same_device(self):
@@ -116,14 +120,45 @@ class DirectoryAccounting(unittest.TestCase):
 
 
 class SnapshotAPI(unittest.TestCase):
+    def test_index_pagination_search_chart_budget_and_atomic_replacement(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(api, 'DATA', Path(folder)), \
+                patch.object(collector, 'OUT', Path(folder)):
+            root=dict(id='directory:/',parent='',name='/',path='/mnt/primary',depth=0,kind='directory',bytes=2500)
+            rows=[root]+[dict(root,id=f'directory:/{i}',parent=root['id'],name=f'folder-{i}',
+                             path=f'/mnt/primary/folder-{i}',depth=1,bytes=1) for i in range(2500)]
+            meta=collector.index_snapshot('primary',dict(rows=rows,drive='primary',last_success=1))
+            self.assertEqual(meta['directory_entries'],2501)
+            with closing(api.connection('primary')) as db:
+                first,info=api.listing(db,'',1)
+                second,_=api.listing(db,'',2)
+                self.assertEqual((len(first),len(second),info['pages']),(2000,501,2))
+                self.assertFalse({r['id'] for r in first} & {r['id'] for r in second})
+                matched,_=api.listing(db,'folder-2499',1)
+                self.assertEqual(len(matched),1)
+                empty,_=api.listing(db,'no-match-anywhere',1)
+                self.assertEqual(api.directories({'mountpoint':'/mnt/primary'},empty),[])
+                graph=api.chart_rows(db,budget=5)
+                self.assertLessEqual(len(graph),5)
+                self.assertEqual(sum(r['bytes'] for r in graph if r['parent']==root['id']),2500)
+                self.assertTrue(any(r['kind']=='other' for r in graph))
+                with self.assertRaises(collector.sqlite3.OperationalError):
+                    db.execute('DELETE FROM directory')
+                collector.index_snapshot('primary',dict(rows=[root],drive='primary',last_success=2))
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM directory').fetchone()[0],2501)
+            with closing(api.connection('primary')) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM directory').fetchone()[0],1)
+
     def test_provisioned_dashboard_matches_sources(self):
         builder = load('disk_dashboard', 'apps/metrics/build-disk-dashboard.py')
         self.assertEqual(builder.dashboard(), json.loads((ROOT / 'apps/metrics/disks.json').read_text()))
 
     def test_staleness_and_http_allowlist(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(api, 'DATA', Path(folder)):
-            collector.publish(Path(folder) / 'primary.json', dict(drive='primary', mountpoint='/mnt/primary',
-                              last_success=1000, status='ok', rows=[]))
+        with tempfile.TemporaryDirectory() as folder, patch.object(api, 'DATA', Path(folder)), \
+                patch.object(collector, 'OUT', Path(folder)):
+            root=dict(id='directory:/',parent='',name='/',path='/mnt/primary',depth=0,kind='directory',bytes=42)
+            meta=collector.index_snapshot('primary',dict(drive='primary',mountpoint='/mnt/primary',
+                                  last_success=1000,status='ok',rows=[root]))
+            collector.publish(Path(folder) / 'primary.json',meta)
             self.assertEqual(api.snapshot('primary', now=10001)['status'], 'stale')
             self.assertEqual(api.snapshot('vault')['status'], 'awaiting')
             self.assertIsNone(api.snapshot('vault')['scanned_at'])
@@ -136,7 +171,7 @@ class SnapshotAPI(unittest.TestCase):
                     self.assertEqual(len(json.load(response)), 3)
                 with urlopen(base + '/directories?drive=primary') as response:
                     self.assertEqual(json.load(response)[0]['status'], 'stale')
-                for path, code in (('/directories?drive=../../etc/passwd', 400), ('/primary.json', 404)):
+                for path, code in (('/directories?drive=../../etc/passwd', 400), ('/directories?drive=primary&page=0',400), ('/primary.json', 404)):
                     with self.assertRaises(HTTPError) as error:
                         urlopen(base + path)
                     self.assertEqual(error.exception.code, code)

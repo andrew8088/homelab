@@ -20,6 +20,7 @@ fi
 install -d -m 0755 /var/lib/homelab-disk-usage /usr/local/lib/homelab-metrics
 install -m 0644 collect-disk-usage.py /usr/local/lib/homelab-metrics/
 install -m 0644 homelab-disk-usage.service homelab-disk-usage.timer /etc/systemd/system/
+/usr/bin/python3 -B /usr/local/lib/homelab-metrics/collect-disk-usage.py --index-existing
 systemctl daemon-reload
 systemctl start --no-block homelab-disk-usage.service
 systemctl enable --now homelab-disk-usage.timer

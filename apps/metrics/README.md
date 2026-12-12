@@ -17,18 +17,22 @@ Open [Network usage](https://metrics.twin-barley.ts.net/d/homelab-network/networ
 ## Disk breakdown
 
 Open [Disk breakdown](https://metrics.twin-barley.ts.net/d/homelab-disks/disk-breakdown)
-for Primary, Backup and Vault. Each sunburst shows four directory levels below
-its mountpoint. Hover for sizes and paths, click a directory to zoom, and click
+for Primary, Backup and Vault. Each sunburst shows up to ten directory levels
+below its mountpoint. Hover for sizes and paths, click a directory to zoom, and click
 the chart center to return. Grafana's panel full-screen view gives labels more
-room. Small branches are combined into Other without losing their bytes; the
-filterable table below retains every measured directory. Choose its drive with
-the Table drive selector. Parent totals include their children, so summing the
-whole table double-counts space.
+room. The chart expands the largest branches first, with up to 1,500 nodes and
+twelve children per expanded directory; remaining children are combined into
+Other without losing their bytes. The table can search every measured directory.
+Choose its drive with Table drive, enter a path/name substring in Directory
+filter, and use Table page to browse 2,000 entries at a time. The result summary
+shows the matching entry count and page count. Column filters affect the current
+page. Parent totals include their children, so summing the whole table
+double-counts space.
 
 The host's `homelab-disk-usage.timer` runs hourly at minute 20, with up to one
-minute of jitter. A separate metadata-only scanner visits files recursively but
-exports directory summaries only. It reads allocated blocks rather than file
-contents or apparent sizes. Hidden directories are included; symlinks are not
+minute of jitter. A separate metadata-only scanner visits the entire tree
+recursively but exports directory summaries only. It reads allocated blocks
+rather than file contents or apparent sizes. Hidden directories are included; symlinks are not
 followed and nested mounts are excluded, including same-device bind mounts.
 Filesystem UUID and root identity are checked before and after each scan.
 
@@ -48,7 +52,11 @@ can cause small accounting differences. Filesystem usage, reserved free space,
 and the signed difference between filesystem usage and directory allocation are
 reported separately in the status table. Disappearing entries are counted.
 
-Snapshots are atomically replaced at `/var/lib/homelab-disk-usage/{drive}.json`.
+Small status manifests live at `/var/lib/homelab-disk-usage/{drive}.json`.
+Directory rows are indexed in `{drive}.sqlite` in the same directory. Each index
+is built in a temporary database and atomically replaced; open readers can
+finish using the previous index. The API opens each published database read-only
+and returns bounded chart data or one table page.
 Only the latest successful directory result is retained per drive, with the
 latest attempt's status. Offline drives, errors and skipped scans keep their
 last successful result and show a warning. Successful results older than 2.5
@@ -69,8 +77,10 @@ To install or restore just this feature, copy the sibling files from
 the existing metrics/Infinity host setup. Then apply `apps/metrics` as below.
 The main `install.sh` includes this step. For collector failures inspect
 `journalctl -u homelab-disk-usage.service`; to request a fresh scan use
-`sudo systemctl start homelab-disk-usage.service`. The snapshot API's `/status`
-and `/directories?drive=primary` endpoints are internal only.
+`sudo systemctl start homelab-disk-usage.service`. The snapshot API's `/status`,
+`/directories?drive=primary&view=chart`, `/directories?drive=primary&page=1&search=`
+and `/directory-status?drive=primary` endpoints are internal only. The installer
+migrates legacy JSON snapshots into indexes without rescanning the drives.
 
 The chart function lives in `disk-sunburst.js`; regenerate its provisioned
 dashboard with `python3 -B apps/metrics/build-disk-dashboard.py`. Validate with
@@ -83,11 +93,21 @@ Grafana's previous `grafana-plugins-4.1.9` hostPath before reapplying. The previ
 plugin directory is preserved. Snapshot state can remain for inspection.
 
 Validated on December 12, 2026 with Grafana 13.4.0 and a valid community
-signature for Business Charts 7.3.0. The first completed production pass took
+signature for Business Charts 7.3.0. The first four-level production pass took
 36 seconds on Primary, 101 seconds on Backup and 45 seconds on Vault. Backup
 and Vault allocation totals matched GNU `du -x -s -B1` exactly; Primary differed
 by 140 KiB during live writes. Every displayed hierarchy reconciled to its
 parent totals. Collector/API regression tests and chart checks passed.
+
+The ten-level indexed pass on the same day completed in 3 minutes 51 seconds
+at the existing 50% CPU quota: Primary 36 seconds, Backup 127 seconds, Vault
+67 seconds, including index creation. It retained approximately 161,000,
+112,500 and 71,800 directory/group entries respectively. Collection traverses
+the entire tree at either depth, so the higher limit mainly adds indexing and
+output work. Expect roughly four minutes for the current data; disk load and
+cache state can change timings. Each chart response remained below 1 MB, and
+full-index search, pagination, and concurrent reads passed at the existing API
+resource limits.
 
 ## Pod and job history
 
