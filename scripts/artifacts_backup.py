@@ -68,25 +68,28 @@ def inspect_data(data, scratch):
             require(schema in (1, 2), 'Unsupported Artifacts recovery schema')
             artifacts = db.execute('SELECT id,head,current FROM artifacts ORDER BY id').fetchall()
             rows = db.execute('''SELECT v.artifact_id,v.number,v.digest,v.source,v.title,v.slug,a.format,v.sdk_version
-                                 FROM versions v JOIN artifacts a ON a.id=v.artifact_id ORDER BY v.artifact_id,v.number''').fetchall()
+                                 FROM versions v JOIN artifacts a ON a.id=v.artifact_id ORDER BY v.artifact_id,v.number''')
             bindings = db.execute('SELECT artifact_id,number,alias,media_id FROM version_media ORDER BY artifact_id,number,alias').fetchall() if schema >= 2 else []
             maps = {}
             for artifact, number, alias, media_id in bindings:
                 require(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', alias), 'Invalid Artifacts media alias')
                 maps.setdefault((artifact, number), {})[alias] = media_id
+            versions = []
+            numbers = set()
+            heads = {}
             for artifact, number, digest, source, title, slug, format, sdk in rows:
                 media_map = maps.get((artifact, number), {})
                 require(len(media_map) <= 64 and digest == version_digest(title, slug, format, source, sdk, media_map), 'Artifacts immutable version digest differs')
-            versions = [row[:4] for row in rows]
-            numbers = {(a, n) for a, n, _, _ in versions}
+                versions.append([artifact, number, digest, hashlib.sha256(source.encode()).hexdigest()])
+                numbers.add((artifact, number))
+                heads[artifact] = max(heads.get(artifact, 0), number)
             for artifact, head, current in artifacts:
                 require((artifact, head) in numbers and (artifact, current) in numbers, 'Artifacts version pointer is missing')
-                require(head == max(n for a, n in numbers if a == artifact), 'Artifacts head is inconsistent')
+                require(head == heads[artifact], 'Artifacts head is inconsistent')
             receipts = {tuple(json.loads(row[0])[key] for key in ['artifact_id', 'version'])
                         for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','add_version','restore_source')")}
             require(numbers == receipts, 'Artifacts publication receipt inventory is incomplete')
-            inventory = {'artifacts': artifacts, 'versions': [[a, n, d, hashlib.sha256(s.encode()).hexdigest()]
-                         for a, n, d, s in versions], 'media': []}
+            inventory = {'artifacts': artifacts, 'versions': versions, 'media': []}
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if schema == 1:
                 require(not {'media', 'version_media'} & tables, 'Media schema requires an updated recovery verifier')
