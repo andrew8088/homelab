@@ -72,6 +72,10 @@ def main():
         captured = json.loads((root / 'media/capture.json').read_bytes()).get('artifacts')
         if observed != captured:
             raise RuntimeError('Artifacts revision inventory differs before rehearsal startup')
+        deployment = json.loads(subprocess.check_output([*k, 'get', 'deployment', 'artifacts', '-o', 'json']))
+        ports = {p['containerPort'] for c in deployment['spec']['template']['spec']['containers'] for p in c.get('ports', [])}
+        if 8081 in ports:
+            probes = [*probes, ('artifacts', 8081, '/readyz')]
         print('Artifacts SQLite, foreign keys, digests and revision receipts verified before startup')
 
     def quiet(*command):

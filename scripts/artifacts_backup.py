@@ -11,6 +11,8 @@ import shutil
 import sqlite3
 import tarfile
 import tempfile
+import unicodedata
+from datetime import datetime
 
 
 def require(condition, message):
@@ -26,10 +28,13 @@ def digest_file(path):
     return value.hexdigest()
 
 
-def version_digest(title, slug, format, source, sdk, media=None):
+def version_digest(title, slug, format, source, sdk, media=None, persistence='none', state_schema=''):
     # Match Go encoding/json's struct field order and default HTML escaping.
-    value = json.dumps({'Title': title, 'Slug': slug, 'Format': format, 'Source': source,
-                        'SDK': sdk, 'Media': dict(sorted((media or {}).items()))}, ensure_ascii=False, separators=(',', ':'))
+    fields = {'Title': title, 'Slug': slug, 'Format': format, 'Source': source,
+              'SDK': sdk, 'Media': dict(sorted((media or {}).items()))}
+    if format == 'html':
+        fields.update(Persistence=persistence, StateSchema=state_schema)
+    value = json.dumps(fields, ensure_ascii=False, separators=(',', ':'))
     for character, escaped in [('<', '\\u003c'), ('>', '\\u003e'), ('&', '\\u0026'),
                                ('\u2028', '\\u2028'), ('\u2029', '\\u2029')]:
         value = value.replace(character, escaped)
@@ -47,6 +52,14 @@ def deployment(stage):
 
 
 def inspect_data(data, scratch):
+    try:
+        return _inspect_data(data, scratch)
+    except (sqlite3.Error, UnicodeError, ValueError, TypeError, KeyError, RecursionError):
+        # Driver/parser errors can contain user text. Never send those to logs.
+        raise RuntimeError('Artifacts semantic recovery verification failed') from None
+
+
+def _inspect_data(data, scratch):
     require(data.is_dir() and not data.is_symlink(), 'Missing Artifacts data directory')
     require((data / '.initialized').is_file() and not (data / '.initialized').is_symlink(), 'Unsafe Artifacts initialization marker')
     require((data / '.initialized').read_bytes() == b'artifacts-data-v1\n', 'Missing Artifacts initialization marker')
@@ -65,8 +78,14 @@ def inspect_data(data, scratch):
             require(db.execute('PRAGMA integrity_check').fetchall() == [('ok',)], 'Artifacts SQLite integrity failed')
             require(not db.execute('PRAGMA foreign_key_check').fetchall(), 'Artifacts foreign keys failed')
             schema = db.execute('PRAGMA user_version').fetchone()[0]
-            require(schema in (1, 2), 'Unsupported Artifacts recovery schema')
+            require(schema in (1, 2, 3), 'Unsupported Artifacts recovery schema')
             artifacts = db.execute('SELECT id,head,current FROM artifacts ORDER BY id').fetchall()
+            contracts = {}
+            if schema >= 3:
+                contracts = {row[0]: row[1:] for row in db.execute('SELECT id,format,persistence,state_schema,owner_id,generation,archived_at FROM artifacts ORDER BY id')}
+                for format, persistence, state_schema, owner, generation, _ in contracts.values():
+                    require(format in ('markdown', 'html') and persistence in ('none', 'kv') and isinstance(owner, str) and owner and type(generation) is int and 0 <= generation <= 9_000_000_000_000_000, 'Invalid Artifacts runtime contract')
+                    require((persistence == 'none' and state_schema == '') or (format == 'html' and persistence == 'kv' and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}', state_schema)), 'Invalid Artifacts saved-data contract')
             rows = db.execute('''SELECT v.artifact_id,v.number,v.digest,v.source,v.title,v.slug,a.format,v.sdk_version
                                  FROM versions v JOIN artifacts a ON a.id=v.artifact_id ORDER BY v.artifact_id,v.number''')
             bindings = db.execute('SELECT artifact_id,number,alias,media_id FROM version_media ORDER BY artifact_id,number,alias').fetchall() if schema >= 2 else []
@@ -79,15 +98,18 @@ def inspect_data(data, scratch):
             heads = {}
             for artifact, number, digest, source, title, slug, format, sdk in rows:
                 media_map = maps.get((artifact, number), {})
-                require(len(media_map) <= 64 and digest == version_digest(title, slug, format, source, sdk, media_map), 'Artifacts immutable version digest differs')
+                require(schema >= 3 or format == 'markdown', 'Unsupported historical Artifacts HTML contract')
+                persistence, state_schema = contracts[artifact][1:3] if schema >= 3 else ('none', '')
+                require(len(media_map) <= 64 and digest == version_digest(title, slug, format, source, sdk, media_map, persistence, state_schema), 'Artifacts immutable version digest differs')
                 versions.append([artifact, number, digest, hashlib.sha256(source.encode()).hexdigest()])
                 numbers.add((artifact, number))
                 heads[artifact] = max(heads.get(artifact, 0), number)
             for artifact, head, current in artifacts:
-                require((artifact, head) in numbers and (artifact, current) in numbers, 'Artifacts version pointer is missing')
+                pending = current == 0 and schema >= 3 and contracts[artifact][:2] == ('html', 'kv')
+                require((artifact, head) in numbers and (pending or (artifact, current) in numbers), 'Artifacts version pointer is missing')
                 require(head == heads[artifact], 'Artifacts head is inconsistent')
             receipts = {tuple(json.loads(row[0])[key] for key in ['artifact_id', 'version'])
-                        for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','add_version','restore_source')")}
+                        for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','copy_artifact','add_version','restore_source')")}
             require(numbers == receipts, 'Artifacts publication receipt inventory is incomplete')
             inventory = {'artifacts': artifacts, 'versions': versions, 'media': []}
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -109,7 +131,77 @@ def inspect_data(data, scratch):
                         verified.add(digest)
                 inventory['media'] = media
                 inventory['bindings'] = bindings
+            if schema >= 3:
+                inventory['contracts'] = [[key, *value] for key, value in contracts.items()]
+                inventory.update(inspect_state(db, contracts, numbers))
     return json.loads(json.dumps(inventory))
+
+
+def state_key(key):
+    require(isinstance(key, str) and 0 < len(key.encode('utf8')) <= 256 and
+            not any(unicodedata.category(c) == 'Cc' for c in key), 'Invalid Artifacts saved-data key')
+
+
+def state_value(raw):
+    """Validate bounded JSON without converting arbitrary numbers to host floats."""
+    try:
+        require(isinstance(raw, str) and 0 < len(raw.encode('utf8')) <= 65536, 'Invalid Artifacts saved-data value size')
+        def invalid_constant(_):
+            raise ValueError('non-JSON number')
+        value = json.loads(raw, parse_int=lambda _: 0, parse_float=lambda _: 0, parse_constant=invalid_constant)
+        pending = [(value, 0)]
+        while pending:
+            item, depth = pending.pop()
+            if isinstance(item, str):
+                item.encode('utf8')  # Reject lone escaped Unicode surrogates.
+            if isinstance(item, (list, dict)):
+                require(depth < 32, 'Artifacts saved-data JSON depth exceeds 32')
+                if isinstance(item, dict):
+                    for key in item:
+                        key.encode('utf8')
+                    item = item.values()
+                pending.extend((child, depth + 1) for child in item)
+        return len(raw.encode('utf8'))
+    except (ValueError, TypeError, UnicodeError, RecursionError):
+        raise RuntimeError('Invalid Artifacts saved-data JSON') from None
+
+
+def inspect_state(db, contracts, versions):
+    state, checkpoints, sizes, counts = [], [], {}, {}
+    for owner, artifact, key, value, revision, tombstone in db.execute('SELECT owner_id,artifact_id,key,value,revision,tombstone FROM kv ORDER BY artifact_id,key'):
+        contract = contracts.get(artifact)
+        require(contract and contract[0:2] == ('html', 'kv') and owner == contract[3], 'Artifacts saved-data owner differs')
+        state_key(key)
+        size = state_value(value)
+        require(type(revision) is int and 0 < revision <= 9_000_000_000_000_000 and tombstone in (0, 1) and (not tombstone or value == 'null'), 'Invalid Artifacts saved-data revision or tombstone')
+        sizes[artifact] = sizes.get(artifact, 0) + len(key.encode()) + size + 128
+        require(sizes[artifact] <= 5 * 2**20, 'Artifacts saved-data quota exceeded')
+        state.append([artifact, hashlib.sha256(key.encode()).hexdigest(), hashlib.sha256(value.encode()).hexdigest(), revision, tombstone])
+    for number, owner, artifact, version, generation, schema, reason, snapshot, created in db.execute('SELECT id,owner_id,artifact_id,version,generation,state_schema,reason,snapshot,created_at FROM checkpoints ORDER BY id'):
+        contract = contracts.get(artifact)
+        require(contract and contract[0:2] == ('html', 'kv') and owner == contract[3] and schema == contract[2] and 0 <= generation <= contract[4] and (version == 0 or (artifact, version) in versions), 'Artifacts checkpoint contract differs')
+        require(reason in ('activation', 'data_restore') and len(snapshot.encode()) <= 16 * 2**20 and isinstance(created, str) and created.endswith('Z'), 'Invalid Artifacts checkpoint metadata')
+        try:
+            datetime.fromisoformat(created)
+        except ValueError:
+            raise RuntimeError('Invalid Artifacts checkpoint date') from None
+        require(db.execute('SELECT json_type(?)', (snapshot,)).fetchone()[0] == 'array', 'Invalid Artifacts checkpoint snapshot')
+        counts[artifact] = counts.get(artifact, 0) + 1
+        require(counts[artifact] <= 5, 'Artifacts checkpoint retention exceeded')
+        keys, size = set(), 0
+        # SQLite returns each value as JSON text. Avoid Python numeric coercion,
+        # preserve large/exponent numbers, and validate exact serialized bytes.
+        query = """SELECT type,json_extract(value,'$.key'),value -> '$.value',json_extract(value,'$.revision'),
+                   json_extract(value,'$.tombstone'),json_type(value,'$.revision'),json_type(value,'$.tombstone') FROM json_each(?)"""
+        for kind, key, raw, revision, deleted, revision_type, tombstone_type in db.execute(query, (snapshot,)):
+            require(kind == 'object', 'Invalid Artifacts checkpoint entry')
+            state_key(key)
+            require(key not in keys and revision_type == 'integer' and type(revision) is int and 0 < revision <= 9_000_000_000_000_000 and tombstone_type in ('true', 'false') and (not deleted or raw == 'null'), 'Invalid Artifacts checkpoint key or revision')
+            keys.add(key)
+            size += len(key.encode()) + state_value(raw) + 128
+            require(size <= 5 * 2**20, 'Artifacts checkpoint quota exceeded')
+        checkpoints.append([number, artifact, version, generation, schema, reason, hashlib.sha256(snapshot.encode()).hexdigest(), created])
+    return {'state': state, 'checkpoints': checkpoints}
 
 
 def verify_source(stage, image):
@@ -147,4 +239,45 @@ def verify_snapshot(stage, scratch):
     require(observed == report.get('artifacts'), 'Artifacts revision inventory differs from capture')
     image, = [c['image'] for c in dep['spec']['template']['spec']['containers'] if c['name'] == 'artifacts']
     verify_source(stage, image)
-    return {'artifacts': len(observed['artifacts']), 'versions': len(observed['versions']), 'media': len(observed['media'])}
+    result = {'artifacts': len(observed['artifacts']), 'versions': len(observed['versions']), 'media': len(observed['media'])}
+    if 'state' in observed:
+        result.update(state_keys=len(observed['state']), checkpoints=len(observed['checkpoints']))
+    if fixture_descriptor(stage, observed) is not None:
+        result['synthetic_fixture'] = True
+    return result
+
+
+def fixture_descriptor(stage, inventory):
+    """Bind the permanent synthetic fixture to the cold capture's value hash.
+
+    The registered descriptor contains immutable source/media hashes only. The
+    current acknowledged value may change; derive its hash from this capture.
+    """
+    path = stage / 'extras/artifacts-fixture.json'
+    requirement = stage / 'extras/artifacts-required.json'
+    required = requirement.is_file() and json.loads(requirement.read_text()).get('synthetic_fixture_required') is True
+    if not path.exists():
+        require(not required, 'Required Artifacts synthetic fixture descriptor is missing')
+        return None
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 16 * 2**10, 'Unsafe Artifacts synthetic fixture descriptor')
+    fixture = json.loads(path.read_text())
+    require(set(fixture) == {'synthetic', 'artifact_id', 'current_version', 'key', 'versions', 'media'}, 'Invalid Artifacts synthetic fixture fields')
+    artifact = fixture['artifact_id']
+    require(fixture['synthetic'] is True and type(artifact) is int and artifact > 0 and fixture['current_version'] == 2 and fixture['key'] == 'counter', 'Invalid Artifacts synthetic fixture contract')
+    require([artifact, 2, 2] in inventory['artifacts'], 'Artifacts synthetic fixture head/current differs')
+    versions = fixture['versions']
+    require(isinstance(versions, list) and len(versions) == 2, 'Invalid Artifacts synthetic versions')
+    for number, version in enumerate(versions, 1):
+        require(set(version) == {'version', 'digest'} and version['version'] == number and
+                any(row[:3] == [artifact, number, version['digest']] for row in inventory['versions']), 'Artifacts synthetic immutable version differs')
+    media = fixture['media']
+    require(isinstance(media, list) and 2 <= len(media) <= 8, 'Invalid Artifacts synthetic media')
+    for item in media:
+        require(set(item) == {'id', 'sha256', 'size'} and any(row[:3] == [item['id'], item['sha256'], item['size']] for row in inventory['media']), 'Artifacts synthetic media differs')
+    contract = next((row for row in inventory.get('contracts', []) if row[0] == artifact), [])
+    require(contract[1:4] == ['html', 'kv', 'counter.v1'] and contract[-1] is None, 'Artifacts synthetic state contract differs')
+    key_hash = hashlib.sha256(b'counter').hexdigest()
+    rows = [row for row in inventory.get('state', []) if row[0:2] == [artifact, key_hash]]
+    require(len(rows) == 1 and rows[0][4] == 0, 'Artifacts acknowledged synthetic counter is missing')
+    require(any(row[1:3] == [artifact, 1] and row[5] == 'activation' for row in inventory.get('checkpoints', [])), 'Artifacts synthetic checkpoint is missing')
+    return {**fixture, 'expected_value_sha256': rows[0][2]}

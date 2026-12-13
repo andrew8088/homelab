@@ -208,6 +208,121 @@ class ArtifactsBackup(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'version digest differs'):
             artifacts.inspect_data(self.data, self.scratch)
 
+    def state_fixture(self):
+        self.media_fixture()
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.executescript('''
+                PRAGMA user_version=3;
+                ALTER TABLE artifacts ADD COLUMN persistence TEXT DEFAULT 'none';
+                ALTER TABLE artifacts ADD COLUMN state_schema TEXT DEFAULT '';
+                ALTER TABLE artifacts ADD COLUMN generation INTEGER DEFAULT 0;
+                ALTER TABLE artifacts ADD COLUMN archived_at TEXT;
+                CREATE TABLE kv(owner_id TEXT,artifact_id REFERENCES artifacts(id),key TEXT,value TEXT,revision INTEGER,tombstone INTEGER);
+                CREATE TABLE checkpoints(id INTEGER PRIMARY KEY,owner_id TEXT,artifact_id REFERENCES artifacts(id),version INTEGER,generation INTEGER,state_schema TEXT,reason TEXT,snapshot TEXT,created_at TEXT);
+                INSERT INTO artifacts(id,head,current,format,owner_id,persistence,state_schema,generation) VALUES(2,2,2,'html','owner','kv','counter.v1',2);
+                INSERT INTO kv VALUES('owner',2,'counter','42',2,0);
+                INSERT INTO kv VALUES('owner',2,'gone','null',3,1);
+                INSERT INTO checkpoints VALUES(1,'owner',2,0,0,'counter.v1','activation','[]','2026-12-13T12:00:00Z');
+            ''')
+            for version, source in [(1, '<button>Counter</button>'), (2, '<button>New counter</button>')]:
+                digest = artifacts.version_digest('Counter', 'counter', 'html', source, 1, {}, 'kv', 'counter.v1')
+                db.execute('INSERT INTO versions VALUES(2,?,?,?,?,?,1)', (version, digest, source, 'Counter', 'counter'))
+                db.execute('INSERT INTO requests VALUES(?,?)', ('create_artifact' if version == 1 else 'add_version', json.dumps({'artifact_id': 2, 'version': version})))
+            snapshot = json.dumps([{'key': 'counter', 'value': 41, 'revision': 1, 'tombstone': False}], separators=(',', ':'))
+            db.execute('INSERT INTO checkpoints VALUES(2,?,?,?,?,?,?,?,?)', ('owner', 2, 1, 1, 'counter.v1', 'activation', snapshot, '2026-12-13T12:01:00Z'))
+
+    def test_saved_data_and_checkpoints_have_private_hash_inventories(self):
+        self.state_fixture()
+        observed = artifacts.inspect_data(self.data, self.scratch)
+        self.assertEqual(len(observed['state']), 2)
+        self.assertEqual(len(observed['checkpoints']), 2)
+        self.assertNotIn('counter', json.dumps(observed['state']))
+        self.assertNotIn('"value": 41', json.dumps(observed))
+        self.assertEqual(observed['state'][0][2], hashlib.sha256(b'42').hexdigest())
+
+    def test_stateful_setup_without_an_active_version_is_valid(self):
+        self.state_fixture()
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute('UPDATE artifacts SET current=0 WHERE id=2')
+        self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['contracts']), 2)
+
+    def test_wrong_state_owner_and_checkpoint_contract_fail(self):
+        self.state_fixture()
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET owner_id='other'")
+        with self.assertRaisesRegex(RuntimeError, 'owner differs'):
+            artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET owner_id='owner'")
+            db.execute("UPDATE checkpoints SET state_schema='wrong.v1'")
+        with self.assertRaisesRegex(RuntimeError, 'checkpoint contract'):
+            artifacts.inspect_data(self.data, self.scratch)
+
+    def test_invalid_state_json_depth_and_tombstones_fail(self):
+        self.state_fixture()
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET value=? WHERE key='counter'", ('[' * 33 + '0' + ']' * 33,))
+        with self.assertRaisesRegex(RuntimeError, 'depth'):
+            artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET value='42' WHERE key='counter'")
+            db.execute("UPDATE kv SET value='42' WHERE tombstone=1")
+        with self.assertRaisesRegex(RuntimeError, 'tombstone'):
+            artifacts.inspect_data(self.data, self.scratch)
+
+    def test_state_inventory_changes_when_an_acknowledged_value_changes(self):
+        self.state_fixture()
+        before = artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET value='43',revision=3 WHERE key='counter'")
+        self.assertNotEqual(before['state'], artifacts.inspect_data(self.data, self.scratch)['state'])
+
+    def test_near_limit_html_json_and_large_numbers_remain_valid(self):
+        self.state_fixture()
+        value = '"' + '<' * 60000 + '"'
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET value=? WHERE key='counter'", (value,))
+            snapshot = '[{"key":"counter","value":' + value + ',"revision":1,"tombstone":false}]'
+            db.execute('UPDATE checkpoints SET snapshot=? WHERE id=2', (snapshot,))
+        self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['checkpoints']), 2)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET value=? WHERE key='counter'", ('1' * 10000,))
+        self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['state']), 2)
+
+    def test_new_copy_receipts_count_as_publications(self):
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE requests SET operation='copy_artifact'")
+        self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['versions']), 1)
+
+    def register_fixture(self):
+        self.state_fixture()
+        inventory = artifacts.inspect_data(self.data, self.scratch)
+        fixture = {'synthetic': True, 'artifact_id': 2, 'current_version': 2, 'key': 'counter',
+                   'versions': [{'version': row[1], 'digest': row[2]} for row in inventory['versions'] if row[0] == 2],
+                   'media': [{'id': row[0], 'sha256': row[1], 'size': row[2]} for row in inventory['media']]}
+        (self.stage / 'extras/artifacts-fixture.json').write_text(json.dumps(fixture))
+        return inventory
+
+    def test_synthetic_fixture_uses_acknowledged_capture_value(self):
+        inventory = self.register_fixture()
+        descriptor = artifacts.fixture_descriptor(self.stage, inventory)
+        self.assertEqual(descriptor['expected_value_sha256'], hashlib.sha256(b'42').hexdigest())
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE kv SET value='43',revision=3 WHERE key='counter'")
+        descriptor = artifacts.fixture_descriptor(self.stage, artifacts.inspect_data(self.data, self.scratch))
+        self.assertEqual(descriptor['expected_value_sha256'], hashlib.sha256(b'43').hexdigest())
+
+    def test_registered_fixture_cannot_silently_lose_state_or_descriptor(self):
+        inventory = self.register_fixture()
+        for field in ['state', 'checkpoints', 'media']:
+            missing = {**inventory, field: []}
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                artifacts.fixture_descriptor(self.stage, missing)
+        (self.stage / 'extras/artifacts-required.json').write_text('{"synthetic_fixture_required":true}')
+        (self.stage / 'extras/artifacts-fixture.json').unlink()
+        with self.assertRaisesRegex(RuntimeError, 'descriptor is missing'):
+            artifacts.fixture_descriptor(self.stage, inventory)
+
 
 if __name__ == '__main__':
     unittest.main()

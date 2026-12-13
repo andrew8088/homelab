@@ -246,6 +246,11 @@ def extras(stage):
     fs.require(dep is not None or not requirement.exists(), 'Required Artifacts deployment is missing from capture')
     if requirement.exists():
         recovery.copy_preserving(requirement, target / 'artifacts-required.json')
+    fixture = ARTIFACTS / 'artifacts-fixture.json'
+    fs.require(not requirement.exists() or not read(requirement).get('synthetic_fixture_required') or fixture.exists(), 'Required Artifacts synthetic fixture descriptor is missing')
+    if dep is not None and fixture.exists():
+        fs.require(fixture.is_file() and not fixture.is_symlink() and fixture.stat().st_size <= 16 * 2**10, 'Unsafe Artifacts synthetic fixture descriptor')
+        recovery.copy_preserving(fixture, target / 'artifacts-fixture.json')
     if dep is not None:
         image, = [c['image'] for c in dep['spec']['template']['spec']['containers'] if c['name'] == 'artifacts']
         reference = image_reference(image)

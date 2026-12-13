@@ -31,11 +31,11 @@ def command(args, timeout=1800):
 
 
 @contextlib.contextmanager
-def container(image, work, mounts, env=(), user=None, args=()):
+def container(image, work, mounts, env=(), user=None, args=(), memory=1536 * 2**20):
     image = image_reference(image)
     name = 'homelab-restore-' + uuid.uuid4().hex
     pidfile = work / (name + '.pid')
-    options = ['--pid-file', str(pidfile), '--memory-limit', str(1536 * 2**20),
+    options = ['--pid-file', str(pidfile), '--memory-limit', str(memory),
                '--cpus', '1', '--label', 'homelab.backup-test=true']
     for source, destination, readonly in mounts:
         fs.require(source.resolve() == source and not source.is_symlink(), 'Unsafe isolated test mount')
@@ -171,11 +171,10 @@ def artifacts(restored, work, recovery):
     recovery.copy_preserving(restored / 'files/artifacts-data', target)
     token = secrets.token_urlsafe(32)
     config = work / 'artifacts-test-config.json'
-    config.write_text(json.dumps({'viewer_origin': 'https://restore.invalid', 'owner_login': 'restore@example.invalid',
+    configuration = {'viewer_origin': 'https://restore.invalid', 'owner_login': 'restore@example.invalid',
         'owner_id': 'owner', 'trusted_proxy_cidrs': ['127.0.0.1/32'],
         'tokens': [{'id': 'isolated-restore', 'sha256': hashlib.sha256(token.encode()).hexdigest(),
-                    'scopes': ['read', 'create', 'append', 'upload']}]}))
-    config.chmod(0o444)
+                    'scopes': ['read', 'create', 'append', 'upload']}]}
     credential = work / 'artifacts-test-token'
     credential.write_text(token)
     credential.chmod(0o400)
@@ -186,23 +185,45 @@ def artifacts(restored, work, recovery):
     verified = json.loads(command(CTR + ['run', '--rm', '--user', '10001:10001', '--mount',
         f'type=bind,src={target},dst=/data,options=rbind:rw', image_reference(image), 'hb-artifacts-verify-' + uuid.uuid4().hex,
         '/artifacts', 'verify', '--data', '/data']))
-    fs.require(verified['schema'] in (1, 2), 'Unexpected Artifacts restore schema')
+    fs.require(verified['schema'] in (1, 2, 3), 'Unexpected Artifacts restore schema')
+    if verified['schema'] >= 3:
+        configuration.update(renderer_origin='https://restore-run.invalid', renderer_proxy_cidrs=['127.0.0.1/32'])
+    config.write_text(json.dumps(configuration))
+    config.chmod(0o444)
+    scratch = work / 'artifacts-scratch'
+    scratch.mkdir(mode=0o700)
+    os.chown(scratch, 10001, 10001)
     mounts = [(target, '/data', False), (config, '/test-config', True),
-              (credential, '/test-token', True), (receipts, '/test-receipts', False)]
+              (credential, '/test-token', True), (receipts, '/test-receipts', False), (scratch, '/tmp', False)]
     args = ['/artifacts', 'serve', '--data', '/data', '--config', '/test-config', '--listen', '127.0.0.1:8080']
     smoke = ['/artifacts', 'smoke', '--token-file', '/test-token', '--receipts', '/test-receipts']
+    if verified['schema'] >= 3:
+        args += ['--render-listen', '127.0.0.1:8081']
+        smoke += ['--renderer-endpoint', 'http://127.0.0.1:8081']
+    inventory = json.loads((restored / 'capture.json').read_text())['artifacts']
+    fixture = artifacts_backup.fixture_descriptor(restored, inventory)
+    if fixture is not None:
+        fs.require(verified['schema'] >= 3, 'Synthetic saved-data fixture requires schema 3')
+        fixture_path = work / 'artifacts-test-fixture.json'
+        fixture_path.write_text(json.dumps(fixture))
+        fixture_path.chmod(0o444)
+        mounts.append((fixture_path, '/test-fixture', True))
+        smoke += ['--fixture', '/test-fixture']
     started = time.monotonic()
     try:
-        with container(image, work, mounts, user='10001:10001', args=args) as inside:
+        with container(image, work, mounts, user='10001:10001', args=args, env=['GOMEMLIMIT=384MiB'], memory=512 * 2**20) as inside:
             result = json.loads(wait_for(lambda: inside(*smoke)))
             fs.require(result.get('passed') is True, 'Artifacts HTTP/MCP restore smoke failed')
         # The helper intentionally SIGKILLs this disposable process. Reopen the
         # same copy and require durable receipts/old links to survive the crash.
-        with container(image, work, mounts, user='10001:10001', args=args) as inside:
+        with container(image, work, mounts, user='10001:10001', args=args, env=['GOMEMLIMIT=384MiB'], memory=512 * 2**20) as inside:
             result = json.loads(wait_for(lambda: inside(*smoke, '--replay')))
             fs.require(result.get('passed') is True, 'Artifacts restart/replay failed')
+            fs.require(fixture is None or result.get('fixture_checked') is True, 'Captured synthetic saved data was not tested')
         return {'passed': True, 'schema': verified['schema'], 'original_versions': verified['versions'],
                 'protocols': result['protocols'], 'restart_and_retry': True, 'original_media': verified.get('media', 0),
+                'original_state_keys': verified.get('state_keys', 0), 'original_checkpoints': verified.get('checkpoints', 0),
+                'synthetic_fixture': fixture is not None, 'saved_data': result.get('saved_data', False),
                 'network': 'isolated loopback only', 'seconds': round(time.monotonic() - started, 2)}
     finally:
         credential.unlink(missing_ok=True)

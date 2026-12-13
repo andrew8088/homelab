@@ -62,6 +62,20 @@ copies for integrity, foreign keys, pointers, publication/media receipts, full
 version manifests, every referenced or unattached media hash and immutable digests. New app snapshots require the captured revision inventory and exact
 released source. Historical snapshots without Artifacts remain valid. Unsupported schema revisions fail closed until the corresponding verifier ships.
 
+The schema-3 verifier also inventories saved-data contracts, hashed KV values,
+tombstones, checkpoint snapshots and mutation receipts. A private
+`artifacts-fixture.json` in the node's backup artifact cache identifies only the
+permanent synthetic counter and immutable source/media hashes. Set
+`synthetic_fixture_required: true` in `artifacts-required.json` after registering
+it. Captures include that descriptor and derive the expected counter value hash
+from the cold inventory. The isolated runner checks the original fixture, then
+exercises new conditional writes, activation, stale views and restart retries on
+a second disposable copy. Scratch uploads use a separate writable `/tmp` mount.
+It runs with only loopback networking and a 512 MiB memory limit.
+
+Schema-3 backup tooling passed all 59 Linux regression tests without skips.
+Installation and real schema-3 destination drills must be recorded separately.
+
 Use `scripts/install-backup-automation.py --source-ref HEAD` after committing the
 backup changes. It verifies installed tooling against the reviewed commit and
 archives that exact commit, excluding unrelated local/untracked work. Review the
