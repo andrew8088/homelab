@@ -1,10 +1,12 @@
-# Artifacts stage 2 pilot
+# Artifacts private pilot
 
 Source lives in the sibling `artifacts` repository. The current pilot supports
-private Markdown, validated reusable media, owner history controls, ZIP exports
-and seven scoped MCP tools. HTML and saved state remain disabled. See its `docs/implementation.md` for the phased checklist.
+private Markdown, isolated HTML, transactional saved entries, reusable media,
+owner history controls, browser file import, ZIP exports and seven scoped MCP
+tools. See its `docs/implementation.md` for completed and outstanding checks.
 
-One token-free, non-root, read-only-root pod holds an exclusive flock on
+One non-root pod with a read-only root filesystem and no ServiceAccount token
+holds an exclusive flock on
 `/mnt/primary/k3s-storage/artifacts-data/.artifacts.lock`. `Recreate` and the
 required `Directory` hostPath prevent overlapping writers and empty-volume
 fallback. The hostPath is the documented Restricted-profile exception; namespace
@@ -12,9 +14,10 @@ audit/warn labels remain enabled. The node must provision mode 0700 ownership
 10001:10001 and explicitly run the pinned binary's `init` once before startup.
 
 The Tailscale operator is the only network ingress. Default deny covers both
-directions; the combined namespace/pod selector admits only this Ingress's proxy
-on 8080. Service configuration must require the exact owner login and allow only
-the selected proxy's exact `/32` or `/128` pod address as `trusted_proxy_cidrs`.
+directions; combined namespace/pod selectors admit the viewer proxy only on 8080
+and the renderer proxy only on 8081. Service configuration requires the exact
+owner login and each selected proxy's exact `/32` or `/128` address in its
+respective `trusted_proxy_cidrs` or `renderer_proxy_cidrs` array.
 Broad pod subnets also trust the host's CNI gateway and are unsafe. A replacement
 proxy with a new IP fails closed until its labels/UID are checked and the
 configuration is updated, followed by a compatible application restart.
@@ -29,6 +32,9 @@ origin, stable owner mapping, proxy networks and scoped SHA-256 credential
 verifiers. It contains no raw machine credential. Normally manage it through
 namespace-tagged 1Password items. The owner has authorized a temporary protected
 plaintext credential file outside both repositories until they can move it.
+Configuration is read at process startup. Apply credential-verifier or owner/proxy
+changes through the protected Secret and a compatible Recreate rollout. Verify
+that a revoked credential is denied after restart.
 
 ## Release
 
@@ -93,7 +99,7 @@ writes. Never initialize an empty database in place of a missing library.
 
 ## Stage 2 verification
 
-The running image uses application source `ed72533` and SQLite schema 2. Its
+The stage-2 image used application source `ed72533` and SQLite schema 2. Its
 Recreate rollout took 4.68 seconds. The private CLI uploaded a synthetic H.264/AAC
 MP4 and two generated PNGs using a separate read/upload credential; the main MCP
 credential retains read/create/append only. A two-version Markdown fixture changes
