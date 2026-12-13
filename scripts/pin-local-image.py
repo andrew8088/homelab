@@ -39,7 +39,7 @@ print(json.dumps({'reference':reference,'image_id':image_id}))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('app', choices=['bible', 'lira', 'questionable'])
+    parser.add_argument('app', choices=['bible', 'lira', 'questionable', 'artifacts'])
     parser.add_argument('--host', default='k')
     parser.add_argument('--expected-image-id', required=True)
     args = parser.parse_args()

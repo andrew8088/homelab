@@ -18,6 +18,21 @@ REF = 'docker.io/library/lira@' + DIGEST
 
 
 class PinTests(unittest.TestCase):
+    def test_artifacts_digest_alias_is_supported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / 'apps/artifacts/deployment.yaml'
+            manifest.parent.mkdir(parents=True)
+            original = 'containers:\n- name: artifacts\n  image: artifacts:latest\n  imagePullPolicy: Never\n'
+            manifest.write_text(original)
+            ref = 'docker.io/library/artifacts@' + DIGEST
+            result = subprocess.CompletedProcess([], 0, json.dumps({'reference': ref, 'image_id': CONFIG}), '')
+            with patch.object(pin, '__file__', str(root / 'scripts/pin-local-image.py')), \
+                 patch.object(sys, 'argv', ['pin', 'artifacts', '--expected-image-id', CONFIG]), \
+                 patch.object(subprocess, 'run', return_value=result):
+                pin.main()
+            self.assertEqual(manifest.read_text(), original.replace('artifacts:latest', ref))
+
     def test_updates_only_application_image(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

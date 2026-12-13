@@ -1,0 +1,14 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: artifacts
+  namespace: artifacts
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: artifacts
+      port:
+        number: 80
+  tls:
+    - hosts: [artifacts]

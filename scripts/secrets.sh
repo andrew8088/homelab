@@ -17,12 +17,12 @@ needs_update() {
     local namespace=$2
     local op_updated=$3
     
-    if ! kubectl get secret "$title" -n "$NAMESPACE" >/dev/null 2>&1; then
+    if ! kubectl --context default get secret "$title" -n "$NAMESPACE" >/dev/null 2>&1; then
         echo "ℹ️ does not exist, creating"
         return 0
     fi
     
-    k8s_created=$(kubectl get secret "$title" -n "$NAMESPACE" -o jsonpath='{.metadata.creationTimestamp}' 2>/dev/null)
+    k8s_created=$(kubectl --context default get secret "$title" -n "$NAMESPACE" -o jsonpath='{.metadata.creationTimestamp}' 2>/dev/null)
     
     if [ -z "$k8s_created" ]; then
         echo "‼️ could not get creation time, recreating"
@@ -80,8 +80,8 @@ op item list --vault homelab --tags "$NAMESPACE" | sed '1d' | awk '{print $2}' |
 
         # Create secret from JSON (avoids shell expansion issues)
         if echo "$secret_data" | jq -r 'to_entries | map("--from-literal=\(.key)=\(.value)") | @sh' | \
-           xargs kubectl create secret generic "$title" --namespace="$NAMESPACE" --dry-run=client -o yaml | \
-           kubectl apply -f -; then
+           xargs kubectl --context default create secret generic "$title" --namespace="$NAMESPACE" --dry-run=client -o yaml | \
+           kubectl --context default apply -f -; then
             echo "✅ successfully applied secret $title in namespace $NAMESPACE"
         else
             echo "‼️ failed to apply secret $title in namespace $NAMESPACE"
