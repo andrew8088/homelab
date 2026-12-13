@@ -97,6 +97,11 @@ After potential database rollback, use the independently stored numeric ceiling
 and the application's offline `reserve-after-restore` command before reopening
 writes. Never initialize an empty database in place of a missing library.
 
+`homelab-backup vault` is a complete Vault job: it copies the encrypted app point
+and builds/verifies the bulk snapshot. An Artifacts-only restore proof can reuse
+an existing verified Vault app receipt and its authenticated readback under the
+common lock. Do not start another complete sync merely to repeat that proof.
+
 ## Stage 2 verification
 
 The stage-2 image used application source `ed72533` and SQLite schema 2. Its
@@ -182,7 +187,22 @@ old links, left lost links missing and allocated above the independently recorde
 999,999 ceiling. Saved value 42 survived. The complete proof took 15.23s and
 cleaned its namespace. An initial temporary-driver error was corrected before
 the fresh-copy passing run. This artifact-specific result does not replace the
-global isolated restore gate. Normal full Vault job `20261213T215032Z` is running.
+global isolated restore gate.
+
+Normal full Vault job `20261213T215032Z` subsequently completed successfully. Its
+independent encrypted app snapshot is
+`55dded116ca2fcd5a67a21196c7eb84da2bf1b54f3a360c017a1f519c6e6a87c`,
+matching app run `20261213T210139Z`. The image extracted from that encrypted point
+passed a separate original-fixture/restart/missing-blob proof in **11.81s**.
+All six artifacts, ten revisions, four media records, one saved key and three
+checkpoints match between destinations. The final audit verified backup release
+`automation-023c06197939b380`, its installed hashes, archived source `2c47259`,
+four active timers, empty pause journals and removal of the private proof
+runtimes. Vault was cleanly unmounted at 17:36 Toronto and remains physically
+attached. The next actual nightly run is scheduled for December 14 at 02:00
+Toronto (03:00 fallback); its success is still future acceptance. The 10 GiB
+budget remains unchanged; a representative full-size benchmark precedes any
+increase.
 
 Dedicated Artifacts monitoring probes and schedules are prepared under
 `monitoring/artifacts/`. Their real service dry run and all 62 Linux regressions
