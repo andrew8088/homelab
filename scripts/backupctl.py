@@ -394,6 +394,7 @@ def verify_app(run, destination, snapshot, target=None, reuse=False):
     artifacts = module('artifacts_backup', 'artifacts_backup.py').verify_snapshot(restored, recovery.VERIFY)
     result = {'passed': True, 'tag': TAG, 'run': run, 'snapshot_id': snapshot, 'destination': destination,
               'artifacts': artifacts,
+              'artifacts_pause_seconds': report.get('artifacts_pause_seconds'),
               'files_and_metadata': len(expected), 'sqlite': len(report['sqlite']), 'postgres_archives': toc,
               'postgres_test': 'isolated archive TOC; full SQL/application restore is a separate gate',
               'stage_path': str(recovery.STAGING / run), 'logical_bytes': size,

@@ -1,0 +1,13 @@
+[Unit]
+Description=Artifacts capture interruption and verified saved-data coverage
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/homelab-monitoring/artifacts/probe.py node --config /etc/homelab-artifacts-monitoring/node.json
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/etc/homelab-artifacts-monitoring
