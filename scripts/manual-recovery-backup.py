@@ -9,6 +9,7 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -82,6 +83,13 @@ def write_json(path, data):
 
 def read_json(path):
     return json.loads(Path(path).read_text())
+
+
+def artifacts_support():
+    spec = importlib.util.spec_from_file_location('artifacts_backup', Path(__file__).with_name('artifacts_backup.py'))
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return result
 
 
 def reports_available():
@@ -175,7 +183,7 @@ def paused(deployments):
         for dep in deployments:
             ns, name = dep['metadata']['namespace'], dep['metadata']['name']
             replicas = dep['spec'].get('replicas', 1)
-            if replicas == 0 or dep.get('status', {}).get('readyReplicas', 0) == 0:
+            if replicas == 0 or (dep.get('status', {}).get('readyReplicas', 0) == 0 and ns != 'artifacts'):
                 continue  # Preserve pre-existing unavailable workloads.
             fingerprint = deployment_fingerprint(dep)
             live = json.loads(command(K + ['get', '-n', ns, 'deployment/' + name, '-o', 'json']))
@@ -226,6 +234,30 @@ def paused(deployments):
 def deployment_fingerprint(dep):
     return {'uid': dep['metadata']['uid'],
             'template_sha256': hashlib.sha256(json.dumps(dep['spec']['template'], sort_keys=True).encode()).hexdigest()}
+
+
+@contextlib.contextmanager
+def artifacts_directory_lock(path, timeout=30):
+    """Share the Go server's flock, including for unready/terminating writers."""
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or path.resolve() != path:
+        raise RuntimeError('Unsafe Artifacts data directory')
+    fd = os.open(path / '.artifacts.lock', os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise RuntimeError('Unsafe Artifacts directory lock')
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Timed out waiting for Artifacts writer lock; capture refused')
+                time.sleep(0.25)
+        yield
+    finally:
+        os.close(fd)
 
 
 def process_identity(pid):
@@ -467,15 +499,20 @@ def finish_capture(stage, report, deployments):
         report['unavailable'] += [d['metadata']['namespace'] + '/' + d['metadata']['name'] for d in clients
                                   if d.get('status', {}).get('readyReplicas', 0) == 0]
         with paused(clients):
-            if namespace in DATABASES:
-                report['postgres'].append(capture_pg(stage, namespace))
-            for path in sorted(paths):
-                if path in copied:
-                    continue
-                copy_preserving(path, stage / 'files' / path.relative_to(PRIMARY))
-                copied.add(path)
-                report['paths'].append(str(path))
-                log('Captured ' + str(path))
+            with contextlib.ExitStack() as locks:
+                if namespace == 'artifacts':
+                    if paths != {PRIMARY / 'artifacts-data'}:
+                        raise RuntimeError('Artifacts hostPath coverage differs from its required data directory')
+                    locks.enter_context(artifacts_directory_lock(PRIMARY / 'artifacts-data'))
+                if namespace in DATABASES:
+                    report['postgres'].append(capture_pg(stage, namespace))
+                for path in sorted(paths):
+                    if path in copied:
+                        continue
+                    copy_preserving(path, stage / 'files' / path.relative_to(PRIMARY))
+                    copied.add(path)
+                    report['paths'].append(str(path))
+                    log('Captured ' + str(path))
         report['completed_namespaces'].append(namespace)
         write_json(progress_path, report)
     for path in sorted((PRIMARY / 'files').glob('*-export-*.tar.gz')):
@@ -496,6 +533,8 @@ def finish_capture(stage, report, deployments):
             counts = sqlite_check(path)
             if counts is not None:
                 report['sqlite'][str(path.relative_to(stage))] = counts
+    if any(d['metadata']['namespace'] == 'artifacts' and d['metadata']['name'] == 'artifacts' for d in deployments):
+        report['artifacts'] = artifacts_support().inspect_data(stage / 'files/artifacts-data', VERIFY)
     report['excluded'] += ['Retired application directories not referenced by active deployments',
                            '/mnt/vault existing contents', 'Bulk Copyparty documents/media outside the explicit export files',
                            'Redis/Valkey transient state', 'Full Proxmox/VM bare-metal restore test']
@@ -601,6 +640,7 @@ def verify(run, destination):
     for relative, counts in capture_report['sqlite'].items():
         if sqlite_copy_check(restored / relative) != counts:
             raise RuntimeError('Restored SQLite contents differ: ' + relative)
+    artifacts_support().verify_snapshot(restored, VERIFY)
     pg_results = []
     for server in capture_report['postgres']:
         ns, deployment, user = server['namespace'], server['deployment'], server['user']

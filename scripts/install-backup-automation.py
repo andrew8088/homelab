@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Install a content-addressed backup release. Timers remain disabled."""
+import argparse
 import hashlib
 import io
 import json
@@ -11,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ['backupctl.py', 'backup_fs.py', 'backup_policy.py', 'incremental-bulk-backup.py',
-         'manual-recovery-backup.py', 'isolated-backup-restore.py', 'backup_image_archive.py']
+         'manual-recovery-backup.py', 'isolated-backup-restore.py', 'backup_image_archive.py', 'artifacts_backup.py']
 
 
 def ssh(host, script, data=None):
@@ -23,7 +24,17 @@ def ssh(host, script, data=None):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-ref', help='Archive only this reviewed Git commit; exclude local/untracked work')
+    args = parser.parse_args()
     os.umask(0o077)
+    source_revision = None
+    if args.source_ref:
+        source_revision = subprocess.check_output(['git', 'rev-parse', '--verify', args.source_ref + '^{commit}'], cwd=ROOT, text=True).strip()
+        for name in [*FILES, 'install-backup-automation.py']:
+            committed = subprocess.check_output(['git', 'show', source_revision + ':scripts/' + name], cwd=ROOT)
+            if committed != (ROOT / 'scripts' / name).read_bytes():
+                raise RuntimeError('Installed tooling differs from the reviewed source commit')
     artifacts = {}
     for name in FILES:
         artifacts[name] = (ROOT / 'scripts' / name).read_bytes()
@@ -175,17 +186,21 @@ print("{release}")
     print(ssh('k', install, buffer.getvalue()).decode().strip())
     # Archive only repository files (including this uncommitted approved work),
     # never private reports, ignored secrets, or .git internals.
-    names = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=ROOT).split(b'\0')
+    names = [] if source_revision else subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=ROOT).split(b'\0')
     with tempfile.TemporaryDirectory(prefix='homelab-release-') as td:
         path = Path(td) / 'repository.tar.gz'
-        with tarfile.open(path, 'w:gz') as tar:
-            for name in names:
-                if name:
-                    p = ROOT / os.fsdecode(name)
-                    if p.is_file() or p.is_symlink():
-                        tar.add(p, arcname=os.fsdecode(name), recursive=False)
-        info = {'git_head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-                'dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)),
+        if source_revision:
+            with path.open('wb') as stream:
+                subprocess.run(['git', 'archive', '--format=tar.gz', source_revision], cwd=ROOT, stdout=stream, check=True)
+        else:
+            with tarfile.open(path, 'w:gz') as tar:
+                for name in names:
+                    if name:
+                        p = ROOT / os.fsdecode(name)
+                        if p.is_file() or p.is_symlink():
+                            tar.add(p, arcname=os.fsdecode(name), recursive=False)
+        info = {'git_head': source_revision or subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+                'dirty': False if source_revision else bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)),
                 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'backup_release': release}
         info['archive'] = 'repository-' + info['sha256'] + '.tar.gz'
         ssh('k', "sudo -n install -d -m 700 /mnt/primary/.homelab-backup-artifacts")

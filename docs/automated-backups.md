@@ -39,6 +39,13 @@ Redis/Valkey queues and caches are excluded from durable recovery coverage.
 New deployments must be checked for volume coverage and digest pinning before
 relying on this policy.
 
+Artifacts stage 1 adds an exclusive directory lock to its cold capture, semantic
+revision/receipt/digest verification and an image-bound archive of the sibling
+application source. See [its operator runbook](../apps/artifacts/README.md).
+Later media schemas are refused until their blob verification is implemented.
+`install-backup-automation.py --source-ref HEAD` installs reviewed committed tools
+and archives that exact commit, excluding unrelated local/untracked changes.
+
 Restic keys remain in `homelab / homelab-restic-recovery` in 1Password and
 root-only files under `/etc/homelab-backup`. Monitoring identifiers are separate
 in `homelab / homelab-backup-monitoring`. No secrets or private path inventories

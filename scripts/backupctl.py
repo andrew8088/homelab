@@ -240,6 +240,25 @@ def extras(stage):
     target.mkdir(mode=0o700)
     recovery.copy_preserving(source, target / 'repository.tar.gz')
     write(target / 'repository.json', source_info)
+    artifacts = module('artifacts_backup', 'artifacts_backup.py')
+    dep = artifacts.deployment(stage)
+    requirement = ARTIFACTS / 'artifacts-required.json'
+    fs.require(dep is not None or not requirement.exists(), 'Required Artifacts deployment is missing from capture')
+    if requirement.exists():
+        recovery.copy_preserving(requirement, target / 'artifacts-required.json')
+    if dep is not None:
+        image, = [c['image'] for c in dep['spec']['template']['spec']['containers'] if c['name'] == 'artifacts']
+        reference = image_reference(image)
+        fs.require(re.fullmatch(r'docker.io/library/artifacts@sha256:[0-9a-f]{64}', reference), 'Artifacts release must be pinned')
+        receipt = ARTIFACTS / 'artifacts' / (reference.split(':')[-1] + '.json')
+        fs.require(receipt.is_file() and not receipt.is_symlink(), 'Artifacts recovery source receipt is missing')
+        info = read(receipt)
+        fs.require(info.get('image_reference') == reference, 'Artifacts source receipt image differs')
+        fs.require(re.fullmatch(r'artifacts-source-[0-9a-f]{64}\.tar', info.get('archive', '')), 'Unsafe Artifacts source archive name')
+        archive = receipt.parent / info['archive']
+        fs.require(archive.is_file() and not archive.is_symlink() and fs.digest_file(archive) == info['sha256'], 'Artifacts recovery source hash differs')
+        recovery.copy_preserving(archive, target / 'artifacts-source.tar')
+        recovery.copy_preserving(receipt, target / 'artifacts-source.json')
     recovery.copy_preserving(HERE, target / 'backup-tooling')
     # Dedicated Proxmox key has a server-side forced read-only export command.
     text = execute(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
@@ -367,7 +386,9 @@ def verify_app(run, destination, snapshot, target=None, reuse=False):
                      image_reference(server['image']), 'hb-toc-' + uuid.uuid4().hex,
                      'pg_restore', '--list', '/recovery/' + Path(database['dump']).name])
             toc += 1
+    artifacts = module('artifacts_backup', 'artifacts_backup.py').verify_snapshot(restored, recovery.VERIFY)
     result = {'passed': True, 'tag': TAG, 'run': run, 'snapshot_id': snapshot, 'destination': destination,
+              'artifacts': artifacts,
               'files_and_metadata': len(expected), 'sqlite': len(report['sqlite']), 'postgres_archives': toc,
               'postgres_test': 'isolated archive TOC; full SQL/application restore is a separate gate',
               'stage_path': str(recovery.STAGING / run), 'logical_bytes': size,
