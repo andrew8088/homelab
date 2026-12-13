@@ -6,3 +6,5 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - render-service.yaml
+  - render-ingress.yaml

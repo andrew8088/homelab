@@ -50,8 +50,12 @@ plaintext credential file outside both repositories until they can move it.
    with a compatible prior digest and current policies; preserve data. Incompatible
    migrations require a verified matching image/data restore with writes stopped.
 
-Stage 3 will add the separate 8081 renderer, Service and Ingress. No render
-hostname or public/tunnel connection is exposed in stage 1.
+Stage 3 uses `artifacts-render.twin-barley.ts.net` on its own Service and Ingress.
+Its selected proxy reaches only 8081; the viewer proxy reaches only 8080. Configure
+`renderer_origin` and its exact `renderer_proxy_cidrs` in the private service
+configuration. The renderer has no API or MCP surface. A proxy address change
+fails closed until the address is reverified and the Secret/restarted pod updated.
+No public or tunnel connection is enabled.
 
 ## Recovery integration
 
@@ -108,3 +112,29 @@ and installed hashes and all four existing timers were verified.
 The durable budget remains 10 GiB. Two uploads are capped by the 1 GiB disk-backed
 scratch volume; GOMEMLIMIT is 384 MiB within the 512 MiB pod limit. Writes preserve
 100 GiB free on Primary. Reads and owner exports remain available at quota.
+
+## Stage 3 verification
+
+Source `7a6be5c` runs with schema 3 and image digest
+`d4e737d3de73e777d2b20d0b77b271a4d882004ef908c416573a747c2aa40e68`.
+Before rollout the exact image passed a NIC-free Linux smoke in 3.67 seconds,
+including saved-data activation, conditional writes, crash/restart retry and
+Go/Python state-verifier compatibility. A verified cold schema-2 copy preserves
+all six prior revisions and three media items for matching-image rollback.
+The migration rollout took 5.18 seconds. Both HTTPS origins and owner-only
+aggregate storage status passed; the new hostname completed normal certificate
+issuance after its first request.
+
+`check-artifacts-boundary.py` checks both ports: unrelated pods cannot connect,
+host-network spoofing is denied, each selected proxy reaches only its own
+authenticated listener, and application API/internet/DNS egress is denied.
+Its temporary pods were removed. Safari exercised the real SDK: temporary data
+reset, acknowledged writes survived reopening, activation preserved value 42,
+the old tab's write failed and removed its iframe, and a separate data restore
+returned 43 to 42 while leaving version 2 active. Visible video, iOS, Chromium
+and independent-client acceptance remain outstanding.
+
+The installed backup release `automation-bcd7542173ace899` includes the schema-3
+verifier, writable restore scratch and interruption measurement. Every installed
+file hash, archived source `66f1a31`, empty pause journals and four active timers
+were checked before rollout. A fresh schema-3 Backup/Vault capture is still required.

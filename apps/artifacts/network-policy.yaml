@@ -31,3 +31,28 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: renderer-tailnet-only
+  namespace: artifacts
+spec:
+  podSelector:
+    matchLabels:
+      app: artifacts
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+          podSelector:
+            matchLabels:
+              tailscale.com/managed: "true"
+              tailscale.com/parent-resource: artifacts-render
+              tailscale.com/parent-resource-ns: artifacts
+              tailscale.com/parent-resource-type: ingress
+      ports:
+        - protocol: TCP
+          port: 8081

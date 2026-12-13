@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: artifacts
-          image: docker.io/library/artifacts@sha256:1e7a51abbe2ba19072be5f1b291892c9eda9ba4016ea80835ac43104d6eb808f
+          image: docker.io/library/artifacts@sha256:d4e737d3de73e777d2b20d0b77b271a4d882004ef908c416573a747c2aa40e68
           imagePullPolicy: Never
           args: [serve, --data, /data, --config, /config/service.json, --min-free-bytes, "107374182400"]
           env:
@@ -37,6 +37,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: render
+              containerPort: 8081
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false

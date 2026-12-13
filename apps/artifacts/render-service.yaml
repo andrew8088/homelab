@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: artifacts-render
+  namespace: artifacts
+spec:
+  selector:
+    app: artifacts
+  ports:
+    - name: render
+      port: 80
+      targetPort: render
