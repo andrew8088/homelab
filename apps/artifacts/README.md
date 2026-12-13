@@ -1,8 +1,8 @@
-# Artifacts stage 1 pilot
+# Artifacts stage 2 pilot
 
 Source lives in the sibling `artifacts` repository. The current pilot supports
-private Markdown and five scoped MCP tools. HTML, media uploads and saved state
-are still disabled. See its `docs/implementation.md` for the phased checklist.
+private Markdown, validated reusable media, owner history controls, ZIP exports
+and seven scoped MCP tools. HTML and saved state remain disabled. See its `docs/implementation.md` for the phased checklist.
 
 One token-free, non-root, read-only-root pod holds an exclusive flock on
 `/mnt/primary/k3s-storage/artifacts-data/.artifacts.lock`. `Recreate` and the
@@ -58,10 +58,9 @@ hostname or public/tunnel connection is exposed in stage 1.
 The coordinator cold-copies the complete data directory while holding the same
 flock, and pauses Artifacts even when it is unready. A lock timeout fails capture
 and restores the original replica intent. Restored SQLite is checked on disposable
-copies for integrity, foreign keys, pointers, publication receipts and immutable
-digests. New app snapshots require the captured revision inventory and exact
-released source. Historical snapshots without Artifacts remain valid. Future
-media schema revisions fail closed until the corresponding blob verifier ships.
+copies for integrity, foreign keys, pointers, publication/media receipts, full
+version manifests, every referenced or unattached media hash and immutable digests. New app snapshots require the captured revision inventory and exact
+released source. Historical snapshots without Artifacts remain valid. Unsupported schema revisions fail closed until the corresponding verifier ships.
 
 Use `scripts/install-backup-automation.py --source-ref HEAD` after committing the
 backup changes. It verifies installed tooling against the reviewed commit and
@@ -73,3 +72,25 @@ cache once onboarded so a later missing deployment cannot silently drop coverage
 After potential database rollback, use the independently stored numeric ceiling
 and the application's offline `reserve-after-restore` command before reopening
 writes. Never initialize an empty database in place of a missing library.
+
+## Stage 2 verification
+
+The running image uses application source `ed72533` and SQLite schema 2. Its
+Recreate rollout took 4.68 seconds. The private CLI uploaded a synthetic H.264/AAC
+MP4 and two generated PNGs using a separate read/upload credential; the main MCP
+credential retains read/create/append only. A two-version Markdown fixture changes
+the photo while reusing the video. Exact manifests, old bytes and publication
+retry receipts passed. Real proxy checks cover 206, 416 and matching/mismatched
+If-Range. The extracted ZIP rendered from local files in Safari with its image.
+Safari's automation tab is hidden, so playback/seek completion remains pending.
+
+Backup run `20261213T162103Z` and Vault job `20261213T173641Z` passed through the
+normal coordinator. Each destination's captured schema-1 image passed a second-copy
+NIC-free restart/retry drill (3.24s Backup, 3.34s Vault). Those snapshots predate the
+media fixture. Do not treat them as media or saved-data restore evidence.
+The installed media-aware backup release is `automation-083552e39876251f`; source
+and installed hashes and all four existing timers were verified.
+
+The durable budget remains 10 GiB. Two uploads are capped by the 1 GiB disk-backed
+scratch volume; GOMEMLIMIT is 384 MiB within the 512 MiB pod limit. Writes preserve
+100 GiB free on Primary. Reads and owner exports remain available at quota.
