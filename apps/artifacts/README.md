@@ -14,7 +14,11 @@ audit/warn labels remain enabled. The node must provision mode 0700 ownership
 The Tailscale operator is the only network ingress. Default deny covers both
 directions; the combined namespace/pod selector admits only this Ingress's proxy
 on 8080. Service configuration must require the exact owner login and allow only
-the node's pod network as `trusted_proxy_cidrs`. The service checks the actual
+the selected proxy's exact `/32` or `/128` pod address as `trusted_proxy_cidrs`.
+Broad pod subnets also trust the host's CNI gateway and are unsafe. A replacement
+proxy with a new IP fails closed until its labels/UID are checked and the
+configuration is updated, followed by a compatible application restart.
+The service checks the actual
 socket peer before trusting headers, rejecting direct node, host-network and LAN
 peers even when NetworkPolicy has an exception. Do not allow node/LAN CIDRs,
 trust X-Forwarded-For, or expose this listener publicly. Verify the actual proxy

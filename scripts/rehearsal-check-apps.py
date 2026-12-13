@@ -24,6 +24,7 @@ GROUPS = {
     'jellyfin': ('jellyfin', ['jellyfin'], [('jellyfin', 8096, '/System/Info/Public')]),
     'matterjs-server': ('matterjs-server', ['matterjs-server'], [('matterjs-server', 5580, '/')]),
     'questionable': ('questionable', ['questionable'], [('questionable', 3000, '/readyz')]),
+    'artifacts': ('artifacts', ['artifacts'], [('artifacts', 8080, '/readyz')]),
 }
 
 
@@ -63,6 +64,15 @@ def main():
                 raise RuntimeError('Lira SQLite integrity or counts differ')
         print(f'{len(databases)} restored Lira SQLite databases matched the recovery inventory')
     started = []
+
+    if ns == 'artifacts':
+        sys.dont_write_bytecode = True
+        import artifacts_backup
+        observed = artifacts_backup.inspect_data(Path('/mnt/primary/k3s-storage/artifacts-data'), root / 'artifacts-sqlite-work')
+        captured = json.loads((root / 'media/capture.json').read_bytes()).get('artifacts')
+        if observed != captured:
+            raise RuntimeError('Artifacts revision inventory differs before rehearsal startup')
+        print('Artifacts SQLite, foreign keys, digests and revision receipts verified before startup')
 
     def quiet(*command):
         subprocess.run(command, stdout=subprocess.DEVNULL, check=True)

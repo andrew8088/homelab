@@ -5,6 +5,7 @@ Only decrypted verification copies are mounted. No Kubernetes deployment is
 created, and no production file or PostgreSQL service is used by the tests.
 """
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import re
 import shlex
 import shutil
 import signal
+import secrets
 import subprocess
 import time
 import uuid
@@ -157,6 +159,55 @@ def lira(restored, work, recovery):
     return {'passed': True, 'http_status': 200, 'sqlite_databases': count, 'network': 'isolated'}
 
 
+def artifacts(restored, work, recovery):
+    """Use the captured image on a second disposable copy with synthetic auth."""
+    import artifacts_backup
+    deployment = artifacts_backup.deployment(restored)
+    if deployment is None:
+        return None  # Older recovery points predate the application.
+    image, = [c['image'] for c in deployment['spec']['template']['spec']['containers'] if c['name'] == 'artifacts']
+    artifacts_backup.verify_source(restored, image)
+    target = work / 'artifacts-data'
+    recovery.copy_preserving(restored / 'files/artifacts-data', target)
+    token = secrets.token_urlsafe(32)
+    config = work / 'artifacts-test-config.json'
+    config.write_text(json.dumps({'viewer_origin': 'https://restore.invalid', 'owner_login': 'restore@example.invalid',
+        'owner_id': 'owner', 'trusted_proxy_cidrs': ['127.0.0.1/32'],
+        'tokens': [{'id': 'isolated-restore', 'sha256': hashlib.sha256(token.encode()).hexdigest(),
+                    'scopes': ['read', 'create', 'append']}]}))
+    config.chmod(0o444)
+    credential = work / 'artifacts-test-token'
+    credential.write_text(token)
+    credential.chmod(0o400)
+    os.chown(credential, 10001, 10001)
+    receipts = work / 'artifacts-test-receipts.json'
+    receipts.touch(mode=0o600)
+    os.chown(receipts, 10001, 10001)
+    verified = json.loads(command(CTR + ['run', '--rm', '--user', '10001:10001', '--mount',
+        f'type=bind,src={target},dst=/data,options=rbind:rw', image_reference(image), 'hb-artifacts-verify-' + uuid.uuid4().hex,
+        '/artifacts', 'verify', '--data', '/data']))
+    fs.require(verified['schema'] == 1, 'Unexpected Artifacts restore schema')
+    mounts = [(target, '/data', False), (config, '/test-config', True),
+              (credential, '/test-token', True), (receipts, '/test-receipts', False)]
+    args = ['/artifacts', 'serve', '--data', '/data', '--config', '/test-config', '--listen', '127.0.0.1:8080']
+    smoke = ['/artifacts', 'smoke', '--token-file', '/test-token', '--receipts', '/test-receipts']
+    started = time.monotonic()
+    try:
+        with container(image, work, mounts, user='10001:10001', args=args) as inside:
+            result = json.loads(wait_for(lambda: inside(*smoke)))
+            fs.require(result.get('passed') is True, 'Artifacts HTTP/MCP restore smoke failed')
+        # The helper intentionally SIGKILLs this disposable process. Reopen the
+        # same copy and require durable receipts/old links to survive the crash.
+        with container(image, work, mounts, user='10001:10001', args=args) as inside:
+            result = json.loads(wait_for(lambda: inside(*smoke, '--replay')))
+            fs.require(result.get('passed') is True, 'Artifacts restart/replay failed')
+        return {'passed': True, 'schema': verified['schema'], 'original_versions': verified['versions'],
+                'protocols': result['protocols'], 'restart_and_retry': True,
+                'network': 'isolated loopback only', 'seconds': round(time.monotonic() - started, 2)}
+    finally:
+        credential.unlink(missing_ok=True)
+
+
 def verify(restored, work, recovery):
     fs.require(not work.exists() and restored.resolve() == restored, 'Unsafe/reused isolated restore target')
     expected = json.loads((restored / 'file-manifest.json').read_text())
@@ -167,4 +218,5 @@ def verify(restored, work, recovery):
     for server in report['postgres']:
         results += postgres(restored, work, server, recovery.COUNTS_SQL)
     return {'passed': True, 'postgres': results, 'lira': lira(restored, work, recovery),
+            'artifacts': artifacts(restored, work, recovery),
             'production_volumes_mounted': False, 'host_network_used': False}
