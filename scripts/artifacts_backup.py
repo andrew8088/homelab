@@ -74,7 +74,7 @@ def inspect_data(data, scratch):
                 require((artifact, head) in numbers and (artifact, current) in numbers, 'Artifacts version pointer is missing')
                 require(head == max(n for a, n in numbers if a == artifact), 'Artifacts head is inconsistent')
             receipts = {tuple(json.loads(row[0])[key] for key in ['artifact_id', 'version'])
-                        for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','add_version')")}
+                        for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','add_version','restore_source')")}
             require(numbers == receipts, 'Artifacts publication receipt inventory is incomplete')
             inventory = {'artifacts': artifacts, 'versions': [[a, n, d, hashlib.sha256(s.encode()).hexdigest()]
                          for a, n, d, s in versions], 'media': []}

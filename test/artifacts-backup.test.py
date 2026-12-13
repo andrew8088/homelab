@@ -140,6 +140,11 @@ class ArtifactsBackup(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'version digest differs'):
             artifacts.inspect_data(self.data, self.scratch)
 
+    def test_owner_source_restore_receipts_are_included(self):
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE requests SET operation='restore_source'")
+        self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['versions']), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
