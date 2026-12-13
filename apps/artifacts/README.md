@@ -155,6 +155,13 @@ tests streamed a PNG, verified content deduplication, imported an explicitly
 selected HTML file with an image alias, and proved source/title remain inert until
 Run. Both-port boundary and egress checks passed again.
 
+Native macOS Safari also opened the real counter fixture, loaded its declared
+image and visibly decoded the H.264 clip in a temporary preview. Play/Pause and
+the burned-in advancing video time were observed. The preview was stopped and
+the temporary tab closed. Chromium has passed online and network-disabled ZIP
+playback/seeking; Safari seeking and actual iOS/second-device acceptance remain
+outstanding.
+
 The initial schema-3 Backup snapshot
 `e5cba63c90fcdaf3f6af794e97c27efdb6fd03eb24b9a14ebf00badeff09abd8`
 passed full encrypted readback for run `20261213T201851Z`: five artifacts, nine
