@@ -498,6 +498,7 @@ def finish_capture(stage, report, deployments):
             continue
         report['unavailable'] += [d['metadata']['namespace'] + '/' + d['metadata']['name'] for d in clients
                                   if d.get('status', {}).get('readyReplicas', 0) == 0]
+        interruption_started = time.monotonic()
         with paused(clients):
             with contextlib.ExitStack() as locks:
                 if namespace == 'artifacts':
@@ -513,6 +514,10 @@ def finish_capture(stage, report, deployments):
                     copied.add(path)
                     report['paths'].append(str(path))
                     log('Captured ' + str(path))
+        if namespace == 'artifacts':
+            seconds = round(time.monotonic() - interruption_started, 2)
+            report['artifacts_pause_seconds'] = seconds
+            log('Artifacts interruption seconds=' + str(seconds) + (' WARNING: above 90-second warning budget' if seconds >= 90 else ''))
         report['completed_namespaces'].append(namespace)
         write_json(progress_path, report)
     for path in sorted((PRIMARY / 'files').glob('*-export-*.tar.gz')):
