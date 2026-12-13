@@ -26,10 +26,10 @@ def digest_file(path):
     return value.hexdigest()
 
 
-def version_digest(title, slug, format, source, sdk):
+def version_digest(title, slug, format, source, sdk, media=None):
     # Match Go encoding/json's struct field order and default HTML escaping.
     value = json.dumps({'Title': title, 'Slug': slug, 'Format': format, 'Source': source,
-                        'SDK': sdk, 'Media': {}}, ensure_ascii=False, separators=(',', ':'))
+                        'SDK': sdk, 'Media': dict(sorted((media or {}).items()))}, ensure_ascii=False, separators=(',', ':'))
     for character, escaped in [('<', '\\u003c'), ('>', '\\u003e'), ('&', '\\u0026'),
                                ('\u2028', '\\u2028'), ('\u2029', '\\u2029')]:
         value = value.replace(character, escaped)
@@ -48,7 +48,9 @@ def deployment(stage):
 
 def inspect_data(data, scratch):
     require(data.is_dir() and not data.is_symlink(), 'Missing Artifacts data directory')
+    require((data / '.initialized').is_file() and not (data / '.initialized').is_symlink(), 'Unsafe Artifacts initialization marker')
     require((data / '.initialized').read_bytes() == b'artifacts-data-v1\n', 'Missing Artifacts initialization marker')
+    require((data / 'blobs').is_dir() and not (data / 'blobs').is_symlink(), 'Missing Artifacts blob directory')
     database = data / 'artifacts.sqlite'
     require(database.is_file() and not database.is_symlink(), 'Missing Artifacts database')
     scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -62,12 +64,19 @@ def inspect_data(data, scratch):
         with sqlite3.connect(target.as_uri() + '?mode=ro', uri=True, timeout=30) as db:
             require(db.execute('PRAGMA integrity_check').fetchall() == [('ok',)], 'Artifacts SQLite integrity failed')
             require(not db.execute('PRAGMA foreign_key_check').fetchall(), 'Artifacts foreign keys failed')
-            require(db.execute('PRAGMA user_version').fetchone()[0] == 1, 'Unsupported Artifacts recovery schema')
+            schema = db.execute('PRAGMA user_version').fetchone()[0]
+            require(schema in (1, 2), 'Unsupported Artifacts recovery schema')
             artifacts = db.execute('SELECT id,head,current FROM artifacts ORDER BY id').fetchall()
             rows = db.execute('''SELECT v.artifact_id,v.number,v.digest,v.source,v.title,v.slug,a.format,v.sdk_version
                                  FROM versions v JOIN artifacts a ON a.id=v.artifact_id ORDER BY v.artifact_id,v.number''').fetchall()
-            for _, _, digest, source, title, slug, format, sdk in rows:
-                require(digest == version_digest(title, slug, format, source, sdk), 'Artifacts immutable version digest differs')
+            bindings = db.execute('SELECT artifact_id,number,alias,media_id FROM version_media ORDER BY artifact_id,number,alias').fetchall() if schema >= 2 else []
+            maps = {}
+            for artifact, number, alias, media_id in bindings:
+                require(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', alias), 'Invalid Artifacts media alias')
+                maps.setdefault((artifact, number), {})[alias] = media_id
+            for artifact, number, digest, source, title, slug, format, sdk in rows:
+                media_map = maps.get((artifact, number), {})
+                require(len(media_map) <= 64 and digest == version_digest(title, slug, format, source, sdk, media_map), 'Artifacts immutable version digest differs')
             versions = [row[:4] for row in rows]
             numbers = {(a, n) for a, n, _, _ in versions}
             for artifact, head, current in artifacts:
@@ -79,9 +88,24 @@ def inspect_data(data, scratch):
             inventory = {'artifacts': artifacts, 'versions': [[a, n, d, hashlib.sha256(s.encode()).hexdigest()]
                          for a, n, d, s in versions], 'media': []}
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            # Media tables arrive in a numbered future migration. Schema 1 must
-            # contain no blob references, including standalone library media.
-            require(not {'media', 'version_media'} & tables, 'Media schema requires an updated recovery verifier')
+            if schema == 1:
+                require(not {'media', 'version_media'} & tables, 'Media schema requires an updated recovery verifier')
+            else:
+                require(not db.execute('SELECT 1 FROM version_media vm JOIN artifacts a ON a.id=vm.artifact_id JOIN media m ON m.id=vm.media_id WHERE a.owner_id!=m.owner_id LIMIT 1').fetchall(), 'Artifacts media owner differs')
+                media = db.execute('SELECT id,digest,size,type,width,height,duration_ms FROM media ORDER BY id').fetchall()
+                media_receipts = [json.loads(row[0]) for row in db.execute("SELECT receipt FROM requests WHERE operation='store_media'")]
+                require({(m[0], m[1], m[2]) for m in media} == {(r['id'], r['sha256'], r['size']) for r in media_receipts}, 'Artifacts media receipt inventory is incomplete')
+                verified = set()
+                for media_id, digest, size, kind, width, height, duration in media:
+                    require(re.fullmatch(r'm_[A-Za-z0-9_-]{22}', media_id) and re.fullmatch(r'[0-9a-f]{64}', digest), 'Invalid Artifacts media identity')
+                    require(kind in ('image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm') and size > 0 and width > 0 and height > 0 and duration >= 0, 'Invalid Artifacts media metadata')
+                    blob = data / 'blobs' / digest[:2] / digest
+                    require(blob.parent.is_dir() and not blob.parent.is_symlink() and blob.is_file() and not blob.is_symlink() and blob.stat().st_size == size, 'Referenced Artifacts blob is missing or differs')
+                    if digest not in verified:
+                        require(digest_file(blob) == digest, 'Referenced Artifacts blob hash differs')
+                        verified.add(digest)
+                inventory['media'] = media
+                inventory['bindings'] = bindings
     return json.loads(json.dumps(inventory))
 
 

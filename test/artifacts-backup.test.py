@@ -30,6 +30,7 @@ class ArtifactsBackup(unittest.TestCase):
         self.stage = self.root / 'stage'
         self.data = self.stage / 'files/artifacts-data'
         self.data.mkdir(parents=True)
+        (self.data / 'blobs').mkdir()
         (self.data / '.initialized').write_bytes(b'artifacts-data-v1\n')
         (self.data / '.artifacts.lock').touch(mode=0o600)
         self.scratch = self.root / 'scratch'
@@ -144,6 +145,68 @@ class ArtifactsBackup(unittest.TestCase):
         with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
             db.execute("UPDATE requests SET operation='restore_source'")
         self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['versions']), 1)
+
+    def media_fixture(self):
+        bound = 'm_' + 'a' * 22
+        unattached = 'm_' + 'b' * 22
+        rows = []
+        for media_id, content in [(bound, b'original bound bytes'), (unattached, b'unattached library bytes')]:
+            digest = hashlib.sha256(content).hexdigest()
+            blob = self.data / 'blobs' / digest[:2] / digest
+            blob.parent.mkdir(exist_ok=True)
+            blob.write_bytes(content)
+            rows.append((media_id, digest, len(content), 'image/png', 4, 3, 0, 'owner'))
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.executescript('''
+                PRAGMA user_version=2;
+                ALTER TABLE artifacts ADD COLUMN owner_id TEXT DEFAULT 'owner';
+                CREATE TABLE media(id TEXT PRIMARY KEY,digest TEXT,size INTEGER,type TEXT,width INTEGER,height INTEGER,duration_ms INTEGER,owner_id TEXT);
+                CREATE TABLE version_media(artifact_id REFERENCES artifacts(id),number INTEGER,alias TEXT,media_id REFERENCES media(id));
+            ''')
+            db.executemany('INSERT INTO media VALUES(?,?,?,?,?,?,?,?)', rows)
+            db.execute('INSERT INTO version_media VALUES(1,1,?,?)', ('bench', bound))
+            db.execute('UPDATE versions SET digest=?', (artifacts.version_digest('Fixture', 'fixture', 'markdown', '# Fixture', 1, {'bench': bound}),))
+            for media_id, digest, size, *_ in rows:
+                db.execute('INSERT INTO requests VALUES(?,?)', ('store_media', json.dumps({'id': media_id, 'sha256': digest, 'size': size})))
+        return rows
+
+    def test_media_inventory_includes_bound_and_unattached_files(self):
+        rows = self.media_fixture()
+        report = artifacts.inspect_data(self.data, self.scratch)
+        self.assertEqual(len(report['media']), 2)
+        self.assertEqual(report['bindings'], [[1, 1, 'bench', rows[0][0]]])
+        self.capture['artifacts'] = report
+        (self.stage / 'capture.json').write_text(json.dumps(self.capture))
+        self.assertEqual(artifacts.verify_snapshot(self.stage, self.scratch)['media'], 2)
+
+    def test_missing_unattached_blob_fails_even_with_healthy_sqlite(self):
+        rows = self.media_fixture()
+        digest = rows[1][1]
+        (self.data / 'blobs' / digest[:2] / digest).unlink()
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+        with self.assertRaisesRegex(RuntimeError, 'blob is missing'):
+            artifacts.inspect_data(self.data, self.scratch)
+
+    def test_same_size_blob_corruption_fails(self):
+        rows = self.media_fixture()
+        digest = rows[0][1]
+        blob = self.data / 'blobs' / digest[:2] / digest
+        blob.write_bytes(b'x' * blob.stat().st_size)
+        with self.assertRaisesRegex(RuntimeError, 'blob hash differs'):
+            artifacts.inspect_data(self.data, self.scratch)
+
+    def test_binding_ownership_and_full_manifest_digest_are_checked(self):
+        rows = self.media_fixture()
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute('UPDATE media SET owner_id=? WHERE id=?', ('other', rows[0][0]))
+        with self.assertRaisesRegex(RuntimeError, 'media owner differs'):
+            artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE media SET owner_id='owner'")
+            db.execute('DELETE FROM version_media')
+        with self.assertRaisesRegex(RuntimeError, 'version digest differs'):
+            artifacts.inspect_data(self.data, self.scratch)
 
 
 if __name__ == '__main__':

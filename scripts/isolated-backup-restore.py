@@ -174,7 +174,7 @@ def artifacts(restored, work, recovery):
     config.write_text(json.dumps({'viewer_origin': 'https://restore.invalid', 'owner_login': 'restore@example.invalid',
         'owner_id': 'owner', 'trusted_proxy_cidrs': ['127.0.0.1/32'],
         'tokens': [{'id': 'isolated-restore', 'sha256': hashlib.sha256(token.encode()).hexdigest(),
-                    'scopes': ['read', 'create', 'append']}]}))
+                    'scopes': ['read', 'create', 'append', 'upload']}]}))
     config.chmod(0o444)
     credential = work / 'artifacts-test-token'
     credential.write_text(token)
@@ -186,7 +186,7 @@ def artifacts(restored, work, recovery):
     verified = json.loads(command(CTR + ['run', '--rm', '--user', '10001:10001', '--mount',
         f'type=bind,src={target},dst=/data,options=rbind:rw', image_reference(image), 'hb-artifacts-verify-' + uuid.uuid4().hex,
         '/artifacts', 'verify', '--data', '/data']))
-    fs.require(verified['schema'] == 1, 'Unexpected Artifacts restore schema')
+    fs.require(verified['schema'] in (1, 2), 'Unexpected Artifacts restore schema')
     mounts = [(target, '/data', False), (config, '/test-config', True),
               (credential, '/test-token', True), (receipts, '/test-receipts', False)]
     args = ['/artifacts', 'serve', '--data', '/data', '--config', '/test-config', '--listen', '127.0.0.1:8080']
@@ -202,7 +202,7 @@ def artifacts(restored, work, recovery):
             result = json.loads(wait_for(lambda: inside(*smoke, '--replay')))
             fs.require(result.get('passed') is True, 'Artifacts restart/replay failed')
         return {'passed': True, 'schema': verified['schema'], 'original_versions': verified['versions'],
-                'protocols': result['protocols'], 'restart_and_retry': True,
+                'protocols': result['protocols'], 'restart_and_retry': True, 'original_media': verified.get('media', 0),
                 'network': 'isolated loopback only', 'seconds': round(time.monotonic() - started, 2)}
     finally:
         credential.unlink(missing_ok=True)
