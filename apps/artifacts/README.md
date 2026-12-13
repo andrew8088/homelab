@@ -162,8 +162,23 @@ revisions, three media records, one saved key and three checkpoints. Artifacts'
 drain/copy/restart took 6.26s. This point predates the final browser import fixture;
 final-image Backup/Vault capture and original-fixture restore drills follow it.
 
+Final Backup run `20261213T210139Z` passed with full snapshot ID
+`df08a18a35b1302a688b0d9c173b9c6896e20b48b473a25b08439e63b20cd373`:
+six artifacts, ten revisions, four media records, one saved key and three
+checkpoints. Its Artifacts interruption was 5.95s. A separate supervised proof
+extracted and hashed the image's OCI graph from that encrypted archive, imported
+it into a private containerd namespace and passed original-fixture/restart tests.
+Both verifiers rejected a removed blob. The lost-URL drill issued URLs on a
+disposable future branch, then showed that the older recovered copy preserved
+old links, left lost links missing and allocated above the independently recorded
+999,999 ceiling. Saved value 42 survived. The complete proof took 15.23s and
+cleaned its namespace. An initial temporary-driver error was corrected before
+the fresh-copy passing run. This artifact-specific result does not replace the
+global isolated restore gate. Normal full Vault job `20261213T215032Z` is running.
+
 Dedicated Artifacts monitoring probes and schedules are prepared under
 `monitoring/artifacts/`. Their real service dry run and all 62 Linux regressions
-pass. Provisioning is blocked by unavailable Healthchecks management access;
+pass, including a node dry run against the final receipt and real pause journals.
+Provisioning is blocked by unavailable Healthchecks management access;
 no dedicated check IDs or new schedules have been assumed. Existing monitoring
 files and schedules are preserved.
