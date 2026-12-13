@@ -204,6 +204,12 @@ Toronto (03:00 fallback); its success is still future acceptance. The 10 GiB
 budget remains unchanged; a representative full-size benchmark precedes any
 increase.
 
+After both destination proofs, the two task-private capture/readback trees and
+disposable proof copies were removed with guarded cleanup, reclaiming about
+180 GiB on Primary. Encrypted recovery points and receipts were retained.
+The actual node probe passes with staging absent, reading interruption from the
+verified receipt; the real HTTPS service probe passes too. Vault remains unmounted.
+
 Dedicated Artifacts monitoring probes and schedules are prepared under
 `monitoring/artifacts/`. Their real service dry run and all 62 Linux regressions
 pass, including a node dry run against the final receipt and real pause journals.
