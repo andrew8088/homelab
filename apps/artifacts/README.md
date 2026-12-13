@@ -115,7 +115,7 @@ scratch volume; GOMEMLIMIT is 384 MiB within the 512 MiB pod limit. Writes prese
 
 ## Stage 3 verification
 
-Source `7a6be5c` runs with schema 3 and image digest
+The initial schema-3 release used source `7a6be5c` and image digest
 `d4e737d3de73e777d2b20d0b77b271a4d882004ef908c416573a747c2aa40e68`.
 Before rollout the exact image passed a NIC-free Linux smoke in 3.67 seconds,
 including saved-data activation, conditional writes, crash/restart retry and
@@ -137,4 +137,27 @@ and independent-client acceptance remain outstanding.
 The installed backup release `automation-bcd7542173ace899` includes the schema-3
 verifier, writable restore scratch and interruption measurement. Every installed
 file hash, archived source `66f1a31`, empty pause journals and four active timers
-were checked before rollout. A fresh schema-3 Backup/Vault capture is still required.
+were checked before rollout.
+
+The final image uses source `d4e16e3` and digest
+`f85049a544c2eafce291bc52ec7890032cc7a379aa5bcfa443e27042b39ccda6`.
+It adds the documented owner browser import fallback and cleans unfinished private
+upload copies at writable startup before quota accounting. Read-only recovery
+preserves inspection evidence. Exact-archive release checks and the NIC-free
+image preflight pass (3.69s); compatible rollout took 3.96s. Real HTTPS Chromium
+tests streamed a PNG, verified content deduplication, imported an explicitly
+selected HTML file with an image alias, and proved source/title remain inert until
+Run. Both-port boundary and egress checks passed again.
+
+The initial schema-3 Backup snapshot
+`e5cba63c90fcdaf3f6af794e97c27efdb6fd03eb24b9a14ebf00badeff09abd8`
+passed full encrypted readback for run `20261213T201851Z`: five artifacts, nine
+revisions, three media records, one saved key and three checkpoints. Artifacts'
+drain/copy/restart took 6.26s. This point predates the final browser import fixture;
+final-image Backup/Vault capture and original-fixture restore drills follow it.
+
+Dedicated Artifacts monitoring probes and schedules are prepared under
+`monitoring/artifacts/`. Their real service dry run and all 62 Linux regressions
+pass. Provisioning is blocked by unavailable Healthchecks management access;
+no dedicated check IDs or new schedules have been assumed. Existing monitoring
+files and schedules are preserved.
