@@ -279,7 +279,7 @@ This release has no database migration.
 
 ## Compact toolbar
 
-The current image uses source `df5fea3` and digest
+The compact-toolbar release used source `df5fea3` and digest
 `158811939ea844da8b7dfb2a5ee2e8aa8ae69d4c55854e6bf2164aa45b102cf8`.
 The full-page toolbar contains only the title/version/mode and Menu. Run,
 Run as preview and Stop join Details and Full page inside Menu. Save status
@@ -294,3 +294,21 @@ previewed at 0 and reopened saved value 42. Details retained the same iframe and
 showed save status; Stop closed it. Both HTTPS probes, backend-port spoofing,
 proxy separation and application egress checks pass. Disposable proof data and
 probe pods were removed. This release has no database migration.
+
+## Scrolling toolbar
+
+The current image uses source `7be940f` and digest
+`63acdd41ae102eb9e3a9de1a7753e24ddd60dce343c1b05b1bad8884ecd04886`.
+The toolbar scrolls out of view with artifact content and returns at the top.
+Bounded vertical scroll reports use the existing private MessagePort; they move
+the parent only through the toolbar's height. The sandbox keeps a stable full
+viewport and saved-data connection. Large internal scroll panels are supported.
+
+Checkout and exact-archive race/SDK/OCI/vet checks pass. Chromium covers native
+wheel and internal-panel scrolling at desktop/narrow/landscape sizes, returning
+to the top, Details transitions, ignored unbound messages and retained state.
+Visible macOS Safari scrolled the bar away and back with native wheel input,
+preserving counter 42. Isolated Linux preflight took 3.69s; compatible Recreate
+took 4.23s. Both private HTTPS probes, backend-port spoofing, proxy separation
+and egress checks pass. Temporary proof data, boundary pods and the native test
+tab were removed. This release has no database migration.
