@@ -259,7 +259,7 @@ HTTPS health checks pass. This release has no database migration.
 
 ## Full-page startup and Details menu
 
-The current image uses source `1466f9a` and digest
+The full-page-startup release used source `1466f9a` and digest
 `59feea628cfbbf3292ab2ae1ea01a4064b4a5024aad71449f0cb3a36120d38e7`.
 Runnable owner HTML opens normally and fills the browser window immediately,
 including after reload. The trusted toolbar keeps Stop, save status and
@@ -276,3 +276,21 @@ passed; Safari retained saved counter 42 and the same iframe across both menu
 choices. Stop removed the iframe and returned to details. Both HTTPS probes,
 backend-port spoofing, proxy separation and application egress checks pass.
 This release has no database migration.
+
+## Compact toolbar
+
+The current image uses source `df5fea3` and digest
+`158811939ea844da8b7dfb2a5ee2e8aa8ae69d4c55854e6bf2164aa45b102cf8`.
+The full-page toolbar contains only the title/version/mode and Menu. Run,
+Run as preview and Stop join Details and Full page inside Menu. Save status
+appears in Details. Menu actions close the menu and return keyboard focus to
+its toggle. The title and Menu share one compact row on narrow screens.
+
+Checkout and exact-archive race/SDK/OCI/vet and browser checks pass, including
+desktop/narrow/landscape menu reachability, focus, state and status. NIC-free
+Linux preflight passed in 3.46s; compatible Recreate took 4.06s. Private HTTPS
+Chromium and Safari passed all menu actions; Safari measured a 61px toolbar,
+previewed at 0 and reopened saved value 42. Details retained the same iframe and
+showed save status; Stop closed it. Both HTTPS probes, backend-port spoofing,
+proxy separation and application egress checks pass. Disposable proof data and
+probe pods were removed. This release has no database migration.
