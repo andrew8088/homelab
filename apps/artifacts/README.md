@@ -238,7 +238,7 @@ temporary probe pods were removed.
 
 ## Normal mode by default
 
-The current image uses source `f4a2d57` and digest
+The normal-default release used source `f4a2d57` and digest
 `9dfdca13b56215c71b9bbf7d2bdabb3270f76f37ac6e148669fec2d844ab199d`.
 Owner HTML pages automatically run normally. The toolbar always includes
 **Run as preview** for an empty temporary store and **Run** to return normally.
@@ -256,3 +256,23 @@ durable reloads, desktop/narrow/landscape controls, save status and Stop. Safari
 opened historical counter v1 normally at 42, previewed at 0 and returned to 42 in
 full-page mode; the current link remains v2. Both-port spoofing/proxy/egress and
 HTTPS health checks pass. This release has no database migration.
+
+## Full-page startup and Details menu
+
+The current image uses source `1466f9a` and digest
+`59feea628cfbbf3292ab2ae1ea01a4064b4a5024aad71449f0cb3a36120d38e7`.
+Runnable owner HTML opens normally and fills the browser window immediately,
+including after reload. The trusted toolbar keeps Stop, save status and
+**Run as preview** available. **Menu → Details** reveals the library controls;
+**Menu → Full page** returns to the full-page artifact. Layout changes keep the
+same sandboxed iframe, temporary entries and saved-data connection. The chosen
+layout persists across mode switches within the page; a fresh load starts full-page.
+
+Exact-archive race/SDK/OCI/vet checks and the expanded Chromium matrix pass,
+including menu hit targets, keyboard dismissal, startup/reload defaults and
+desktop/narrow/landscape layouts. NIC-free Linux preflight took 3.66s and the
+compatible Recreate rollout took 4.45s. Private HTTPS Chromium and Safari checks
+passed; Safari retained saved counter 42 and the same iframe across both menu
+choices. Stop removed the iframe and returned to details. Both HTTPS probes,
+backend-port spoofing, proxy separation and application egress checks pass.
+This release has no database migration.

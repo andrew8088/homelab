@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: artifacts
-          image: docker.io/library/artifacts@sha256:9dfdca13b56215c71b9bbf7d2bdabb3270f76f37ac6e148669fec2d844ab199d
+          image: docker.io/library/artifacts@sha256:59feea628cfbbf3292ab2ae1ea01a4064b4a5024aad71449f0cb3a36120d38e7
           imagePullPolicy: Never
           args: [serve, --data, /data, --config, /config/service.json, --min-free-bytes, "107374182400"]
           env:
