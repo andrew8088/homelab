@@ -360,7 +360,7 @@ temporary boundary pods and isolated proof data were removed.
 
 ## Separate rendering and metadata
 
-The current image uses source `272f270` and digest
+The render/metadata image used source `272f270` and digest
 `7e025c508caee9b31ef3e89307ee8935e42bbd0dd5a786eac8124cea4dba1188`.
 Artifact URLs render only the artifact. Appending `/meta` shows source, history
 links, exports, checkpoints and owner management without embedding or starting
@@ -385,3 +385,23 @@ Details/Open artifact navigation, and management remaining on `/meta` after
 archive. The synthetic fixture was archived and its browser tab closed. Both
 HTTPS health probes, backend spoofing, proxy separation and egress checks pass;
 temporary boundary pods and isolated proof data were removed.
+
+## Thin artifact header
+
+The current image uses source `fbb689f` and digest
+`7fd6a6e5f4e360a8ca5016b00b58e310d58fb6497ec9028ad3d5e32f88bffe9c`.
+Rendered HTML and Markdown use a 32px header containing only home and meta.
+Home opens the artifact index; meta opens the exact revision's detail page.
+Title/version and routine status are removed from the header. Save failures
+and unavailable-render messages appear below it. Index and metadata controls
+retain their existing layouts. No schema or SDK change is required.
+
+Checkout and exact-archive race/SDK/OCI/vet checks pass. Chromium verifies both
+link destinations, the two-link-only header, its height across all three layouts,
+hidden routine status, visible failures, navigation and normal scrolling. The
+NIC-free Linux preflight passed in 3.64 seconds and compatible Recreate took
+3.46 seconds. Private HTTPS Safari measured 32px, confirmed only the two links,
+followed meta to the matching revision without an iframe, and followed home to
+the index. Both HTTPS health probes, backend spoofing, proxy separation and
+egress checks pass. The browser tab, boundary pods and isolated proof data were
+removed.
