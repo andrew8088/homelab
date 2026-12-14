@@ -337,7 +337,7 @@ This release has no database migration.
 
 ## Removed service preview mode
 
-The current image uses source `5b3276c` and digest
+The preview-removal image used source `5b3276c` and digest
 `4c54758b5965977628315f1d2ad2d53ffe8bf47a053e9a276e1774536ee05a85`.
 Menu offers Run, Stop, Details and Full page. Stateful pages always use their
 artifact's saved entries, including when reopening a historical version. The
@@ -356,4 +356,32 @@ Recreate took 3.97 seconds. Private HTTPS Safari verified the simplified menu,
 saved counter 1 after Run/reload, Stop and the archived-page Details fallback.
 The disposable fixture was archived and temporary browser tabs were closed.
 Both HTTPS health probes and both-port spoofing/proxy/egress checks passed;
+temporary boundary pods and isolated proof data were removed.
+
+## Separate rendering and metadata
+
+The current image uses source `272f270` and digest
+`7e025c508caee9b31ef3e89307ee8935e42bbd0dd5a786eac8124cea4dba1188`.
+Artifact URLs render only the artifact. Appending `/meta` shows source, history
+links, exports, checkpoints and owner management without embedding or starting
+it. `/a/<id>/meta` resolves metadata for the selected version. The render toolbar
+contains title/version, save status and a Details link; metadata has an Open
+artifact link. Run, Stop, Menu and layout switches are removed. Navigation
+automatically disposes and revokes the view, and browser back/forward opens a
+fresh authorized view. Copy and source-restore actions lead to the new version's
+metadata. Markdown follows the same render/metadata split. No schema or SDK
+change is required.
+
+Checkout and exact-archive race/SDK/OCI/vet checks pass. Chromium covers inert
+metadata before first activation, saved navigation/reload/back behavior, automatic
+grant cleanup, historical/new/copy/stateless artifacts, archived pages, sandbox
+isolation, scrolling/navigation, all three layouts and pending/saved/failed status.
+Routing tests preserve existing canonical links, including a title slug of meta,
+and keep metadata tied to the requested revision. The NIC-free Linux preflight
+passed restart/retry and saved-state verification in 3.66 seconds; compatible
+Recreate took 3.46 seconds. Private HTTPS Safari verified metadata before
+activation, automatic rendering, absent execution controls, saved counter 1 after
+Details/Open artifact navigation, and management remaining on `/meta` after
+archive. The synthetic fixture was archived and its browser tab closed. Both
+HTTPS health probes, backend spoofing, proxy separation and egress checks pass;
 temporary boundary pods and isolated proof data were removed.
