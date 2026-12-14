@@ -297,7 +297,7 @@ probe pods were removed. This release has no database migration.
 
 ## Scrolling toolbar
 
-The current image uses source `7be940f` and digest
+The synchronized-scroll release used source `7be940f` and digest
 `63acdd41ae102eb9e3a9de1a7753e24ddd60dce343c1b05b1bad8884ecd04886`.
 The toolbar scrolls out of view with artifact content and returns at the top.
 Bounded vertical scroll reports use the existing private MessagePort; they move
@@ -312,3 +312,25 @@ preserving counter 42. Isolated Linux preflight took 3.69s; compatible Recreate
 took 4.23s. Both private HTTPS probes, backend-port spoofing, proxy separation
 and egress checks pass. Temporary proof data, boundary pods and the native test
 tab were removed. This release has no database migration.
+
+## Normal header correction
+
+The current image uses source `0928c65` and digest
+`13f3d266a9ed30b4e31250d1846baaf5a81d50032736ce629551d604d3ef6c97`.
+The header and a content-sized sandbox share normal document flow. The browser
+scrolls them together; no scroll listener synchronizes or animates the header.
+Content-height reports retain the opaque sandbox and allow growth, shrinkage
+and responsive reflow. Explicit fragment links, section jumps and back-to-top
+actions use bounded navigation requests over the existing private MessagePort.
+Details retains native iframe scrolling. The public SDK and data contract remain
+unchanged.
+
+Checkout and exact-archive race/SDK/OCI/vet checks pass. The browser matrix
+requires one-for-one movement, one document scrollbar, partial upward scrolling,
+dynamic sizing, internal controls, in-page navigation, state and Stop across
+desktop/narrow/landscape layouts. Real private Chromium passed the matrix;
+visible Safari passed the actual long owner page and its navigation controls.
+Isolated Linux preflight took 3.90s and compatible Recreate took 3.92s. Both HTTPS
+probes, backend-port spoofing, proxy separation and application egress checks
+pass. Temporary proof data, boundary pods and the native test tab were removed.
+This release has no database migration.
