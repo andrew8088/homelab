@@ -2,7 +2,7 @@
 
 Source lives in the sibling `artifacts` repository. The current pilot supports
 private Markdown, isolated HTML, transactional saved entries, reusable media,
-owner history controls, browser file import, ZIP exports and seven scoped MCP
+owner history controls, browser file import, full-page presentation, ZIP exports and seven scoped MCP
 tools. See its `docs/implementation.md` for completed and outstanding checks.
 
 One non-root pod with a read-only root filesystem and no ServiceAccount token
@@ -216,3 +216,22 @@ pass, including a node dry run against the final receipt and real pause journals
 Provisioning is blocked by unavailable Healthchecks management access;
 no dedicated check IDs or new schedules have been assumed. Existing monitoring
 files and schedules are preserved.
+
+## Full-page viewer update
+
+The current image uses source `880c1ca` and digest
+`0b1547dad244b20d8b49024137b41f87d8a22e6116fcea6872b028c6aa28467f`.
+After Run, **Full page** fills the browser window with the existing sandbox and
+a compact trusted version/status/Stop/Back to details toolbar. Layout changes
+preserve its MessagePort, preview entries and live connection. Stop closes the
+view and returns to details. This compatible viewer update has no schema change.
+
+Race/SDK/OCI/vet checks and the real-browser regression passed from the exact
+release archive. The NIC-free Linux image check passed in 3.64s; Recreate took
+4.40s. Real private Chromium checks cover desktop/narrow/landscape geometry,
+opaque origin, preserved preview state, live Pending/Saved/Failed status and
+Stop revocation. Safari confirmed the frame fills the viewport below its 63px
+trusted toolbar, keeps the same iframe on return, displays saved counter 42 and
+closes correctly on Stop. Both HTTPS service probes pass after deployment.
+Both-port spoofing, proxy separation and application egress checks pass; the
+temporary probe pods were removed.
