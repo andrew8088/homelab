@@ -315,7 +315,7 @@ tab were removed. This release has no database migration.
 
 ## Normal header correction
 
-The current image uses source `0928c65` and digest
+The normal-header image used source `0928c65` and digest
 `13f3d266a9ed30b4e31250d1846baaf5a81d50032736ce629551d604d3ef6c97`.
 The header and a content-sized sandbox share normal document flow. The browser
 scrolls them together; no scroll listener synchronizes or animates the header.
@@ -334,3 +334,26 @@ Isolated Linux preflight took 3.90s and compatible Recreate took 3.92s. Both HTT
 probes, backend-port spoofing, proxy separation and application egress checks
 pass. Temporary proof data, boundary pods and the native test tab were removed.
 This release has no database migration.
+
+## Removed service preview mode
+
+The current image uses source `5b3276c` and digest
+`4c54758b5965977628315f1d2ad2d53ffe8bf47a053e9a276e1774536ee05a85`.
+Menu offers Run, Stop, Details and Full page. Stateful pages always use their
+artifact's saved entries, including when reopening a historical version. The
+view API accepts only an exact version and derives storage from the immutable
+persistence contract. Archived/read-only stateful pages show Details and cannot
+run. Stateless pages and offline ZIP exports retain temporary storage; the v1
+SDK's `preview` storage label remains for compatibility. There is no database
+migration.
+
+Checkout and exact-archive race/SDK/OCI/vet checks and the Chromium matrix pass.
+Coverage includes absent preview controls, saved Run/reload behavior, historical,
+new/copy/stateless runs, archived pages, all layouts, sandbox isolation, save
+status/failures and Stop. The final NIC-free Linux image preflight passed in
+3.59 seconds with restart/retry and Go/Python saved-state verification; compatible
+Recreate took 3.97 seconds. Private HTTPS Safari verified the simplified menu,
+saved counter 1 after Run/reload, Stop and the archived-page Details fallback.
+The disposable fixture was archived and temporary browser tabs were closed.
+Both HTTPS health probes and both-port spoofing/proxy/egress checks passed;
+temporary boundary pods and isolated proof data were removed.
