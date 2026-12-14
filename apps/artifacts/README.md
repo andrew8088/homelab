@@ -388,7 +388,7 @@ temporary boundary pods and isolated proof data were removed.
 
 ## Thin artifact header
 
-The current image uses source `fbb689f` and digest
+The thin-header image used source `fbb689f` and digest
 `7fd6a6e5f4e360a8ca5016b00b58e310d58fb6497ec9028ad3d5e32f88bffe9c`.
 Rendered HTML and Markdown use a 32px header containing only home and meta.
 Home opens the artifact index; meta opens the exact revision's detail page.
@@ -405,3 +405,27 @@ followed meta to the matching revision without an iframe, and followed home to
 the index. Both HTTPS health probes, backend spoofing, proxy separation and
 egress checks pass. The browser tab, boundary pods and isolated proof data were
 removed.
+
+## Markdown contents sidebar
+
+The current image uses source `47c512e` and digest
+`52304b00f48152d192fa78339be0d6cf19bb610d82ec86cd574d40d6fe9950f9`.
+Markdown uses the same full-width 32px home/meta navigation as HTML. A sticky
+left sidebar links to the document's heading hierarchy; small screens stack it
+above the article and allow Contents to collapse. Heading-free documents omit
+the sidebar. Labels and fragment targets come from sanitized rendered headings,
+preserving duplicates, inline formatting, entities and Unicode. Markdown header
+controls have no IDs that could conflict with heading fragments. Metadata and
+offline exports retain their existing layouts. No schema or SDK change is needed.
+
+Checkout and exact-archive race/SDK/OCI/vet checks pass. Markdown unit/browser
+coverage includes nested and repeated headings, safe labels, matching targets,
+native fragment navigation, sidebar placement, phone collapse, absent overflow
+and the shared header across three layouts. Existing HTML browser checks pass.
+The NIC-free Linux restart/retry preflight passed in 3.64 seconds; compatible
+Recreate took 3.31 seconds. Private HTTPS Safari measured the full-width 32px
+header and confirmed sidebar placement, heading navigation, the 390px stacked
+layout, Contents collapse and metadata separation. Its original viewport was
+restored and the temporary tab closed. Both HTTPS health probes, backend
+spoofing, proxy separation and egress checks pass. Boundary pods and isolated
+proof data were removed.
