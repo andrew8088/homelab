@@ -219,7 +219,7 @@ files and schedules are preserved.
 
 ## Full-page viewer update
 
-The current image uses source `880c1ca` and digest
+The full-page viewer release used source `880c1ca` and digest
 `0b1547dad244b20d8b49024137b41f87d8a22e6116fcea6872b028c6aa28467f`.
 After Run, **Full page** fills the browser window with the existing sandbox and
 a compact trusted version/status/Stop/Back to details toolbar. Layout changes
@@ -235,3 +235,24 @@ trusted toolbar, keeps the same iframe on return, displays saved counter 42 and
 closes correctly on Stop. Both HTTPS service probes pass after deployment.
 Both-port spoofing, proxy separation and application egress checks pass; the
 temporary probe pods were removed.
+
+## Normal mode by default
+
+The current image uses source `f4a2d57` and digest
+`9dfdca13b56215c71b9bbf7d2bdabb3270f76f37ac6e148669fec2d844ab199d`.
+Owner HTML pages automatically run normally. The toolbar always includes
+**Run as preview** for an empty temporary store and **Run** to return normally.
+Normal stateful versions, including historical ones, use only their artifact's
+saved entries; new artifacts and copies start empty. Normal stateless pages keep
+saving off. Archived/read-only saved data stays unavailable normally and can be
+previewed explicitly. A pending head is checkpointed/selected through the owner
+POST API before its normal startup. Generation revocation and sandbox isolation
+remain enforced. Mode switches and reloads preserve full-page presentation.
+
+Exact-archive race/SDK/OCI/vet checks and the expanded real-browser matrix pass.
+The isolated Linux image check took 3.73s and compatible Recreate took 3.86s.
+Real private Chromium verified automatic normal startup, preview isolation,
+durable reloads, desktop/narrow/landscape controls, save status and Stop. Safari
+opened historical counter v1 normally at 42, previewed at 0 and returned to 42 in
+full-page mode; the current link remains v2. Both-port spoofing/proxy/egress and
+HTTPS health checks pass. This release has no database migration.
