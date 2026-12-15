@@ -408,7 +408,7 @@ removed.
 
 ## Markdown contents sidebar
 
-The current image uses source `47c512e` and digest
+The sidebar image used source `47c512e` and digest
 `52304b00f48152d192fa78339be0d6cf19bb610d82ec86cd574d40d6fe9950f9`.
 Markdown uses the same full-width 32px home/meta navigation as HTML. A sticky
 left sidebar links to the document's heading hierarchy; small screens stack it
@@ -429,3 +429,24 @@ layout, Contents collapse and metadata separation. Its original viewport was
 restored and the temporary tab closed. Both HTTPS health probes, backend
 spoofing, proxy separation and egress checks pass. Boundary pods and isolated
 proof data were removed.
+
+## Multi-page Markdown
+
+The site release uses source `8ae895a` and image digest
+`5626b5690b3083c428bd810e885b2fe0f38fe63ccacecb30a5ee5f5604d26668`.
+A Markdown site shares one version and media map across up to 128 pages
+and 1 MiB of source. The homepage is index.md. Current and pinned page
+links append /p/ and the path without .md to their respective base URLs.
+The existing schema-3 source column holds a tagged JSON snapshot. Keep a
+site-aware image for recovery once any sites have been published. Earlier
+images cannot render the new snapshots.
+
+Race, SDK, OCI and vet checks passed on the exact archive. Local MCP,
+browser and HTTP tests covered incremental publication, history, copy,
+restore, pinned navigation, narrow layouts and ZIP previews. Isolated Linux
+restart, retry and saved-data checks passed in 3.55 seconds. The image-only
+Recreate rollout took 4.12 seconds. Both private HTTPS probes passed and
+live MCP discovery returned seven tools with the new page parameters.
+Proxy separation, unrelated pod, host-network and egress checks passed.
+Temporary pods and recovery test data were removed. No production site
+was created for the tests.
