@@ -450,3 +450,22 @@ live MCP discovery returned seven tools with the new page parameters.
 Proxy separation, unrelated pod, host-network and egress checks passed.
 Temporary pods and recovery test data were removed. No production site
 was created for the tests.
+
+## Second Mac
+
+The Codex principal `codex-mac-2` has read, create and append scopes. It
+requires the same owner Tailscale identity. Upload access remains separate.
+The server holds the SHA-256 verifier. Revoke this Mac independently by
+removing its entry from the protected service configuration, updating the
+Secret and restarting Artifacts under the backup lock. Verify that the
+revoked credential fails and that other clients still connect.
+
+Run `scripts/setup-artifacts-mac.command` as the intended Mac user with
+Tailscale connected. The installer accepts a 64-character lowercase hex
+token from a private adjacent `mac2.token` file or a hidden prompt. Keep
+transfer files outside Git. It checks MCP discovery, stores the credential
+in Keychain, installs the header helper and backs up existing Codex settings
+before appending the server block. It refuses to overwrite a different
+Artifacts configuration. Quit and reopen Codex after setup. The installer
+removes the received token file on success. Delete any original transfer
+copies separately.
