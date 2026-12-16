@@ -2,7 +2,7 @@
 
 Source lives in the sibling `artifacts` repository. The current pilot supports
 private Markdown, isolated HTML, transactional saved entries, reusable media,
-owner history controls, browser file import, full-page presentation, ZIP exports and seven scoped MCP
+owner history controls, browser file import, full-page presentation, ZIP exports, structured datasets and fifteen scoped MCP
 tools. See its `docs/implementation.md` for completed and outstanding checks.
 
 One non-root pod with a read-only root filesystem and no ServiceAccount token
@@ -513,3 +513,35 @@ pinned search results, historical and three-page batch reads, directory and
 conditional SHA-256 hashes, missing paths, original create and append receipts,
 principal separation and invalid credential rejection. No live test writes.
 Refresh clients that cached the previous seven tools.
+
+## Structured datasets release 2 — December 16, 2026 UTC
+
+Application `11e6efe` (MCP 0.3.0), homelab verifier `66715b7`, image pin
+`65a50d2`, automation `automation-bc663c37af519bef`. The installed verifier hash
+matched the checkout and all four timers stayed active.
+
+The verified Backup restore from run `20261215T080000Z` matched its sealed
+inventory. Release 1 advanced this disposable library to schema 4. Release 2
+migrated it to schema 5 with matching historical inventory. All four dataset
+tools, pinned history, JSON and CSV, both MCP protocols, saved data, crash
+replay, schema 5 recovery and separate Release 1 rollback passed. Space the
+dataset and HTML smoke suites apart to avoid HTTP 429 during combined tests.
+
+The locked rollout retained the verified schema 4 directory and prior image
+reference under
+`/mnt/primary/.homelab-backup-verification/artifacts-pre-schema5-20261216T033529Z`.
+The first offline command exited unsuccessfully after migration committed.
+Offline verification showed schema 5. Rebuilding search with a writable
+64 MiB tmpfs at /tmp succeeded. Both verifiers matched the original inventory
+before reopening (10 artifacts, 18 versions, 121 receipts, 45 media, three
+state keys and five checkpoints). Use the prior image and cold directory
+together for rollback after preserving newer data and reconciling issued IDs.
+
+Running digest and both HTTPS probes passed. Live discovery returned 15
+tools. Dataset calls rejected the synthetic Markdown target, the machine
+credential lacked correction permission, and no live test data was created.
+Prior receipts, search, page hashes and network isolation passed.
+A fresh online SQLite backup with blobs on Primary passed an isolated
+restore with the pinned image, saved-data fixture and restart replay.
+Keep the cold rollback until a scheduled encrypted schema 5 backup and
+destination restore are verified. Vault was offline during this release.
