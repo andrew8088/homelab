@@ -294,6 +294,21 @@ class ArtifactsBackup(unittest.TestCase):
             db.execute("UPDATE requests SET operation='copy_artifact'")
         self.assertEqual(len(artifacts.inspect_data(self.data, self.scratch)['versions']), 1)
 
+    def test_rebuildable_search_does_not_change_recovery_inventory(self):
+        self.state_fixture()
+        before = artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.executescript("""
+                CREATE VIRTUAL TABLE page_search USING fts5(body, path UNINDEXED, version UNINDEXED);
+                INSERT INTO page_search(rowid,body,path,version) VALUES(257,'# Fixture','',1);
+                PRAGMA user_version=4;
+            """)
+        self.assertEqual(before, artifacts.inspect_data(self.data, self.scratch))
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute('PRAGMA user_version=5')
+        with self.assertRaisesRegex(RuntimeError, 'Unsupported Artifacts recovery schema'):
+            artifacts.inspect_data(self.data, self.scratch)
+
     def register_fixture(self):
         self.state_fixture()
         inventory = artifacts.inspect_data(self.data, self.scratch)

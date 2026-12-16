@@ -15,6 +15,11 @@ import unicodedata
 from datetime import datetime
 
 
+# Schema 4 adds only a rebuildable current Markdown index. Keep the
+# authoritative source, receipt, binding and state inventories unchanged.
+SUPPORTED_SCHEMAS = (1, 2, 3, 4)
+
+
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
@@ -78,7 +83,7 @@ def _inspect_data(data, scratch):
             require(db.execute('PRAGMA integrity_check').fetchall() == [('ok',)], 'Artifacts SQLite integrity failed')
             require(not db.execute('PRAGMA foreign_key_check').fetchall(), 'Artifacts foreign keys failed')
             schema = db.execute('PRAGMA user_version').fetchone()[0]
-            require(schema in (1, 2, 3), 'Unsupported Artifacts recovery schema')
+            require(schema in SUPPORTED_SCHEMAS, 'Unsupported Artifacts recovery schema')
             artifacts = db.execute('SELECT id,head,current FROM artifacts ORDER BY id').fetchall()
             contracts = {}
             if schema >= 3:

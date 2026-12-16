@@ -185,7 +185,7 @@ def artifacts(restored, work, recovery):
     verified = json.loads(command(CTR + ['run', '--rm', '--user', '10001:10001', '--mount',
         f'type=bind,src={target},dst=/data,options=rbind:rw', image_reference(image), 'hb-artifacts-verify-' + uuid.uuid4().hex,
         '/artifacts', 'verify', '--data', '/data']))
-    fs.require(verified['schema'] in (1, 2, 3), 'Unexpected Artifacts restore schema')
+    fs.require(verified['schema'] in artifacts_backup.SUPPORTED_SCHEMAS, 'Unexpected Artifacts restore schema')
     if verified['schema'] >= 3:
         configuration.update(renderer_origin='https://restore-run.invalid', renderer_proxy_cidrs=['127.0.0.1/32'])
     config.write_text(json.dumps(configuration))
