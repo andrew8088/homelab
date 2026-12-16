@@ -613,3 +613,13 @@ inert source and parsed the saved entries as JSON at phone width. No
 management changes were submitted. Both HTTPS probes, viewer assets,
 MCP owner access and invalid-token rejection, the synthetic version 1
 link and digest, and network isolation checks passed.
+
+## Starred library — December 16, 2026
+
+Application `b0a3861` passed the archived build checks. The image-only rollout
+under the backup lock matched the pinned digest. Safari confirmed the default
+Starred view, adding a star from Recent, persistence on navigation, removal
+from metadata and the separate Archived list. The report returned to its
+original unstarred state with unchanged version, digest and generation.
+Both readiness probes, viewer asset hashes, MCP build, invalid-token rejection
+and network isolation checks passed.
