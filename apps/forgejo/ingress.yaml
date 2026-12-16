@@ -1,0 +1,15 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: git
+  namespace: forgejo
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: forgejo
+      port:
+        number: 80
+  tls:
+    - hosts:
+        - git

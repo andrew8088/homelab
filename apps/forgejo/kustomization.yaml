@@ -1,0 +1,10 @@
+namespace: forgejo
+resources:
+  - namespace.yaml
+  - network-policy.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: forgejo-settings
+    files: [app.ini, start.sh, nginx.conf]

@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forgejo
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: forgejo}
+  template:
+    metadata:
+      labels: {app: forgejo}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: forgejo
+          image: codeberg.org/forgejo/forgejo:15.0.13-rootless@sha256:cbc61d715e12a8306ec1d97f9a518ac030a620abceef8f1f41c035f7444cfa15
+          imagePullPolicy: IfNotPresent
+          command: [sh, /settings/start.sh]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          volumeMounts:
+            - {name: settings, mountPath: /settings, readOnly: true}
+            - {name: storage, mountPath: /var/lib/gitea}
+          readinessProbe: &health
+            exec:
+              command: [wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/healthz]
+            timeoutSeconds: 4
+            periodSeconds: 10
+          livenessProbe:
+            <<: *health
+            initialDelaySeconds: 60
+            failureThreshold: 6
+        - name: identity
+          image: docker.io/library/nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+          imagePullPolicy: IfNotPresent
+          command: [nginx, -c, /settings/nginx.conf, -g, "daemon off;"]
+          securityContext: *restricted
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 96Mi}
+          volumeMounts:
+            - {name: settings, mountPath: /settings, readOnly: true}
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          livenessProbe:
+            tcpSocket: {port: 8080}
+      volumes:
+        - name: settings
+          configMap: {name: forgejo-settings}
+        - name: storage
+          hostPath:
+            path: /mnt/primary/k3s-storage/forgejo-data
+            type: Directory
