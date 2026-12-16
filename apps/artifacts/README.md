@@ -575,3 +575,13 @@ were tested only on isolated copies. A fresh schema 6 online backup on Primary
 passed isolated restore with the deployed image, both protocols, saved state
 and forced restart replay. Vault was offline. Keep the cold copy pending
 verified encrypted schema 6 capture and destination restore.
+
+## Library table rollout — December 16, 2026
+
+Application `d95d9da` passed the archived build checks. The image-only
+rollout under the backup lock retained schema 6. The running digest matched
+the pin, both HTTPS probes passed and the live JS and CSS matched the build.
+Safari showed relative publication times with full local date tooltips on
+all 24 visible rows. The synthetic version 1 link and digest survived restart.
+Owner MCP access and invalid-token rejection behaved as expected. Disposable
+pod, host-network, proxy separation and egress checks passed.
