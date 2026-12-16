@@ -2,7 +2,7 @@
 
 Source lives in the sibling `artifacts` repository. The current pilot supports
 private Markdown, isolated HTML, transactional saved entries, reusable media,
-owner history controls, browser file import, full-page presentation, ZIP exports, structured datasets and fifteen scoped MCP
+owner history controls, browser file import, full-page presentation, ZIP exports, structured datasets, owner-approved HTML dashboards and eighteen scoped MCP
 tools. See its `docs/implementation.md` for completed and outstanding checks.
 
 One non-root pod with a read-only root filesystem and no ServiceAccount token
@@ -545,3 +545,33 @@ A fresh online SQLite backup with blobs on Primary passed an isolated
 restore with the pinned image, saved-data fixture and restart replay.
 Keep the cold rollback until a scheduled encrypted schema 5 backup and
 destination restore are verified. Vault was offline during this release.
+
+## Interactive dashboards release 3 — December 16, 2026 UTC
+
+Application `1e46ed2`, MCP 0.4.0, backup checks `8d4aa82`, pin `d6fe899`,
+automation `automation-c679527110144c84`. The installed verifier hash matched
+the reviewed file and all four timers remained active.
+
+The selective restic restore from Backup run `20261215T080000Z` matched the
+sealed inventory and was brought to schema 5 with Release 2. A separate
+online backup captured the current schema 5 library. Both disposable drills
+passed schema 6 migration, unchanged inventory, synthetic dashboard approval,
+current and pinned queries, change summaries, correction detail, dependencies,
+crash replay, schema 6 recovery and rollback to matching schema 5 copies.
+
+The image-only rollout under the backup lock took 5.66 seconds. The verified
+cold rollback directory and prior image reference remain on Primary at
+`/mnt/primary/.homelab-backup-verification/artifacts-pre-schema6-20261216T040801Z`.
+Both inventories matched across migration with 10 artifacts, 18 versions,
+121 receipts, 45 media, three state keys and five checkpoints. Restore the
+complete prior directory and image together, preserving subsequent history
+and reconciling issued numbers before reopening.
+
+Running digest and both HTTPS probes passed. All 18 tools were discovered.
+Owner and token checks on existing synthetic fixtures verified get_changes,
+exact source reconstruction via compare_versions and empty current, historical
+and exact-version get_dependencies results. Populated bindings and approvals
+were tested only on isolated copies. A fresh schema 6 online backup on Primary
+passed isolated restore with the deployed image, both protocols, saved state
+and forced restart replay. Vault was offline. Keep the cold copy pending
+verified encrypted schema 6 capture and destination restore.
