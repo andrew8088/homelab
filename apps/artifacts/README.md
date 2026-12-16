@@ -594,3 +594,12 @@ showed 25 distinct tags and retained all choices and the selected tag after
 a search returned the matching row. Both HTTPS probes, deployed CSS, MCP
 owner access and invalid-token rejection, the synthetic version 1 link and
 digest, and network isolation checks passed.
+
+## Library metadata links — December 16, 2026
+
+Application `6e4913d` passed the archived build checks. The image-only
+rollout under the backup lock matched the pinned digest. Safari verified
+all 24 visible Meta links against their version URLs at desktop and phone
+widths and opened the first metadata page. Both HTTPS probes, deployed CSS,
+MCP owner access and invalid-token rejection, the synthetic version 1 link
+and digest, and network isolation checks passed.
