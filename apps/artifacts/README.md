@@ -50,7 +50,7 @@ that a revoked credential is denied after restart.
    current configuration. Apply namespace and deny policies before any listeners.
 4. Render, server dry-run and diff using `kubectl --context default`. Apply this
    Kustomization, watch rollout, verify the running image and real tailnet path.
-   Test denied identities, missing/wrong credentials, unrelated pods, host-network
+   Test denied identities, tokenless MCP, invalid credentials, unrelated pods, host-network
    peers and egress. Verify restart and immutable old links with synthetic data.
 5. Commit the resulting digest pin and aggregate verification evidence. Roll back
    with a compatible prior digest and current policies; preserve data. Incompatible
@@ -451,21 +451,36 @@ Proxy separation, unrelated pod, host-network and egress checks passed.
 Temporary pods and recovery test data were removed. No production site
 was created for the tests.
 
-## Second Mac
+## Tailscale owner authentication for MCP
 
-The Codex principal `codex-mac-2` has read, create and append scopes. It
-requires the same owner Tailscale identity. Upload access remains separate.
-The server holds the SHA-256 verifier. Revoke this Mac independently by
-removing its entry from the protected service configuration, updating the
-Secret and restarting Artifacts under the backup lock. Verify that the
-revoked credential fails and that other clients still connect.
+Local Codex clients can use the following configuration on the owner's tailnet.
 
-Run `scripts/setup-artifacts-mac.command` as the intended Mac user with
-Tailscale connected. The installer accepts a 64-character lowercase hex
-token from a private adjacent `mac2.token` file or a hidden prompt. Keep
-transfer files outside Git. It checks MCP discovery, stores the credential
-in Keychain, installs the header helper and backs up existing Codex settings
-before appending the server block. It refuses to overwrite a different
-Artifacts configuration. Quit and reopen Codex after setup. The installer
-removes the received token file on success. Delete any original transfer
-copies separately.
+```toml
+[mcp_servers.artifacts]
+url = "https://artifacts.twin-barley.ts.net/mcp"
+default_tools_approval_mode = "writes"
+```
+
+Run `scripts/setup-artifacts-mac.command` as the Mac user who runs Codex.
+It verifies discovery, backs up changed settings and installs the server or
+removes the previous Mac helper reference. It leaves custom authentication
+settings untouched. Reopen Codex to load the new configuration.
+
+The viewer checks the exact proxy peer, host and owner login before serving
+MCP. Without an Authorization header all owner devices share the writer
+`mcp:tailscale` and one request-key namespace. This grants read, create,
+append and inline media upload. Owner management remains in the browser.
+Any process that can connect as the owner can use those MCP permissions.
+Use Tailscale policy or device revocation to remove access. Explicit bearer
+credentials retain their own scopes and attribution. Invalid credentials
+fail even on an owner device. Streaming API upload credentials, browser
+CSRF and renderer isolation are unchanged.
+
+Source `1dea6ce` shipped as
+`df9137d7838f94587d49053b8d30c53a5df2982d27b469040da99807b2e44d1b`.
+Both MCP client modes passed isolated integration tests including publication,
+revision and upload scope checks. Chromium, race, SDK, OCI and vet passed.
+Linux recovery preflight took 3.50 seconds and Recreate took 3.91 seconds.
+Live tests verified tokenless discovery and listing, explicit bearer discovery,
+invalid credentials, rejected cross-origin and plain-text requests, both HTTPS
+probes, proxy separation and network isolation. Probe pods were removed.
