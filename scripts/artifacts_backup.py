@@ -17,7 +17,7 @@ from datetime import datetime
 
 # Schema 4 adds only a rebuildable current Markdown index. Keep the
 # authoritative source, receipt, binding and state inventories unchanged.
-SUPPORTED_SCHEMAS = (1, 2, 3, 4)
+SUPPORTED_SCHEMAS = (1, 2, 3, 4, 5)
 
 
 def require(condition, message):
@@ -39,11 +39,15 @@ def version_digest(title, slug, format, source, sdk, media=None, persistence='no
               'SDK': sdk, 'Media': dict(sorted((media or {}).items()))}
     if format == 'html':
         fields.update(Persistence=persistence, StateSchema=state_schema)
+    return hashlib.sha256(go_json(fields).encode()).hexdigest()
+
+
+def go_json(fields):
     value = json.dumps(fields, ensure_ascii=False, separators=(',', ':'))
     for character, escaped in [('<', '\\u003c'), ('>', '\\u003e'), ('&', '\\u0026'),
                                ('\u2028', '\\u2028'), ('\u2029', '\\u2029')]:
         value = value.replace(character, escaped)
-    return hashlib.sha256(value.encode()).hexdigest()
+    return value
 
 
 def deployment(stage):
@@ -89,7 +93,7 @@ def _inspect_data(data, scratch):
             if schema >= 3:
                 contracts = {row[0]: row[1:] for row in db.execute('SELECT id,format,persistence,state_schema,owner_id,generation,archived_at FROM artifacts ORDER BY id')}
                 for format, persistence, state_schema, owner, generation, _ in contracts.values():
-                    require(format in ('markdown', 'html') and persistence in ('none', 'kv') and isinstance(owner, str) and owner and type(generation) is int and 0 <= generation <= 9_000_000_000_000_000, 'Invalid Artifacts runtime contract')
+                    require((format in ('markdown', 'html') or schema >= 5 and format == 'dataset') and persistence in ('none', 'kv') and isinstance(owner, str) and owner and type(generation) is int and 0 <= generation <= 9_000_000_000_000_000, 'Invalid Artifacts runtime contract')
                     require((persistence == 'none' and state_schema == '') or (format == 'html' and persistence == 'kv' and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}', state_schema)), 'Invalid Artifacts saved-data contract')
             rows = db.execute('''SELECT v.artifact_id,v.number,v.digest,v.source,v.title,v.slug,a.format,v.sdk_version
                                  FROM versions v JOIN artifacts a ON a.id=v.artifact_id ORDER BY v.artifact_id,v.number''')
@@ -113,8 +117,10 @@ def _inspect_data(data, scratch):
                 pending = current == 0 and schema >= 3 and contracts[artifact][:2] == ('html', 'kv')
                 require((artifact, head) in numbers and (pending or (artifact, current) in numbers), 'Artifacts version pointer is missing')
                 require(head == heads[artifact], 'Artifacts head is inconsistent')
+                if schema >= 5 and contracts[artifact][0] == 'dataset':
+                    require(current == head, 'Dataset current pointer differs from head')
             receipts = {tuple(json.loads(row[0])[key] for key in ['artifact_id', 'version'])
-                        for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','copy_artifact','add_version','restore_source')")}
+                        for row in db.execute("SELECT receipt FROM requests WHERE operation IN ('create_artifact','copy_artifact','add_version','restore_source','append_records','correct_records')")}
             require(numbers == receipts, 'Artifacts publication receipt inventory is incomplete')
             inventory = {'artifacts': artifacts, 'versions': versions, 'media': []}
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -139,6 +145,8 @@ def _inspect_data(data, scratch):
             if schema >= 3:
                 inventory['contracts'] = [[key, *value] for key, value in contracts.items()]
                 inventory.update(inspect_state(db, contracts, numbers))
+            if schema >= 5:
+                inventory['datasets'] = inspect_datasets(db, contracts)
     return json.loads(json.dumps(inventory))
 
 
@@ -286,3 +294,42 @@ def fixture_descriptor(stage, inventory):
     require(len(rows) == 1 and rows[0][4] == 0, 'Artifacts acknowledged synthetic counter is missing')
     require(any(row[1:3] == [artifact, 1] and row[5] == 'activation' for row in inventory.get('checkpoints', [])), 'Artifacts synthetic checkpoint is missing')
     return {**fixture, 'expected_value_sha256': rows[0][2]}
+
+
+def inspect_datasets(db, contracts):
+    """Recompute Go batch digests without parsing canonical JSON numbers as floats."""
+    expected = {k for k, v in contracts.items() if v[0] == 'dataset'}
+    require(expected == {r[0] for r in db.execute('SELECT artifact_id FROM dataset_schemas')},
+            'Dataset schema inventory differs')
+    inventory = []
+    for artifact, body in db.execute('SELECT artifact_id,body FROM dataset_schemas ORDER BY artifact_id'):
+        schema_hash = hashlib.sha256(body.encode()).hexdigest()
+        previous, total, originals, last_seq = '', 0, 0, 0
+        for number, source, digest in db.execute(
+                'SELECT number,source,digest FROM versions WHERE artifact_id=? ORDER BY number', (artifact,)):
+            meta = json.loads(source)
+            require(meta['schema_digest'] == schema_hash and meta.get('parent_digest', '') == previous,
+                    'Dataset manifest chain differs')
+            previous = digest
+            batch = hashlib.sha256(b'[')
+            records = db.execute('''SELECT seq,record_id,data,ingested_at,writer,digest,supersedes,reason
+                                    FROM dataset_records WHERE artifact_id=? AND revision=? ORDER BY seq''',
+                                 (artifact, number))
+            for i, (seq, rid, data, stamp, writer, content, supersedes, reason) in enumerate(records):
+                require(seq > last_seq and hashlib.sha256(data.encode()).hexdigest() == content,
+                        'Dataset record digest or order differs')
+                last_seq = seq
+                total += 1
+                originals += supersedes is None
+                fields = dict(revision=number, ingested_at=stamp, writer=writer, digest=content)
+                if supersedes is not None:
+                    fields.update(supersedes=supersedes, reason=reason)
+                prefix = go_json(dict(record_id=rid))[:-1] + ',"data":'
+                if i:
+                    batch.update(b',')
+                batch.update((prefix + data + ',' + go_json(fields)[1:]).encode())
+            batch.update(b']')
+            require(batch.hexdigest() == meta['batch_digest'] and meta['history_count'] == total
+                    and meta['record_count'] == originals, 'Dataset batch or counts differ')
+        inventory.append([artifact, schema_hash, previous, total, originals])
+    return inventory

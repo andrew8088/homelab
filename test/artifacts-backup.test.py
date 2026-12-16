@@ -305,9 +305,46 @@ class ArtifactsBackup(unittest.TestCase):
             """)
         self.assertEqual(before, artifacts.inspect_data(self.data, self.scratch))
         with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
-            db.execute('PRAGMA user_version=5')
+            db.execute('PRAGMA user_version=6')
         with self.assertRaisesRegex(RuntimeError, 'Unsupported Artifacts recovery schema'):
             artifacts.inspect_data(self.data, self.scratch)
+
+    def test_dataset_history_is_checked_without_record_disclosure(self):
+        self.state_fixture()
+        sha = lambda value: hashlib.sha256(value.encode()).hexdigest()
+        body = '{"type":"object","properties":{"x":{"type":"string"}},"additionalProperties":false}'
+        data = '{"x":"private 結果"}'
+        previous = ''
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.executescript("""
+                PRAGMA user_version=5;
+                CREATE TABLE dataset_schemas(artifact_id,body);
+                CREATE TABLE dataset_records(seq,artifact_id,record_id,data,revision,ingested_at,writer,digest,supersedes,reason);
+                INSERT INTO artifacts(id,head,current,format,owner_id) VALUES(3,3,3,'dataset','owner');
+            """)
+            db.execute('INSERT INTO dataset_schemas VALUES(3,?)', (body,))
+            for n, op in enumerate(['create_artifact','append_records','correct_records'], 1):
+                batch = []
+                if n > 1:
+                    rid = 'r_' + str(n)*32
+                    row = dict(record_id=rid, data=json.loads(data), revision=n, ingested_at='stamp', writer='fixture', digest=sha(data))
+                    if n == 3:
+                        row.update(supersedes='r_' + '2'*32, reason='private reason')
+                    batch.append(row)
+                    db.execute('INSERT INTO dataset_records VALUES(?,3,?,?,?,"stamp","fixture",?,?,?)',
+                               (n,rid,data,n,sha(data),row.get('supersedes'),row.get('reason','')))
+                source = json.dumps(dict(schema_digest=sha(body), parent_digest=previous, batch_digest=sha(artifacts.go_json(batch)),
+                                         history_count=n-1, record_count=min(n-1,1)))
+                previous = artifacts.version_digest('Table','table','dataset',source,1)
+                db.execute('INSERT INTO versions VALUES(3,?,?,?,"Table","table",1)', (n,previous,source))
+                db.execute('INSERT INTO requests VALUES(?,?)', (op,json.dumps(dict(artifact_id=3,version=n))))
+        inventory = artifacts.inspect_data(self.data,self.scratch)
+        self.assertEqual(inventory['datasets'][0][-2:], [2,1])
+        self.assertNotIn('private', json.dumps(inventory))
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE dataset_records SET reason='changed' WHERE revision=3")
+        with self.assertRaisesRegex(RuntimeError, 'Dataset batch'):
+            artifacts.inspect_data(self.data,self.scratch)
 
     def register_fixture(self):
         self.state_fixture()
