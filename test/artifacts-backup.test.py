@@ -305,11 +305,11 @@ class ArtifactsBackup(unittest.TestCase):
             """)
         self.assertEqual(before, artifacts.inspect_data(self.data, self.scratch))
         with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
-            db.execute('PRAGMA user_version=6')
+            db.execute('PRAGMA user_version=7')
         with self.assertRaisesRegex(RuntimeError, 'Unsupported Artifacts recovery schema'):
             artifacts.inspect_data(self.data, self.scratch)
 
-    def test_dataset_history_is_checked_without_record_disclosure(self):
+    def dataset_fixture(self):
         self.state_fixture()
         sha = lambda value: hashlib.sha256(value.encode()).hexdigest()
         body = '{"type":"object","properties":{"x":{"type":"string"}},"additionalProperties":false}'
@@ -338,6 +338,36 @@ class ArtifactsBackup(unittest.TestCase):
                 previous = artifacts.version_digest('Table','table','dataset',source,1)
                 db.execute('INSERT INTO versions VALUES(3,?,?,?,"Table","table",1)', (n,previous,source))
                 db.execute('INSERT INTO requests VALUES(?,?)', (op,json.dumps(dict(artifact_id=3,version=n))))
+
+    def test_html_binding_pins_are_digest_covered(self):
+        self.dataset_fixture()
+        bindings = {'live': {'artifact_id': 3, 'revision': 'current'}, 'base': {'artifact_id': 3, 'revision': 1}}
+        digest = artifacts.version_digest('Dashboard', 'dashboard', 'html', '<p>', 1, datasets=bindings)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.executescript("""
+                PRAGMA user_version=6;
+                CREATE TABLE html_datasets(artifact_id,version,alias,dataset_id,revision);
+                INSERT INTO artifacts(id,head,current,format,owner_id) VALUES(4,1,0,'html','owner');
+                INSERT INTO html_datasets VALUES (4,1,'base',3,1),(4,1,'live',3,0);
+                CREATE TABLE events(owner_id,artifact_id,version,operation);
+            """)
+            db.execute('INSERT INTO versions VALUES(4,1,?,"<p>","Dashboard","dashboard",1)', (digest,))
+            db.execute('INSERT INTO requests VALUES(?,?)', ('create_artifact', json.dumps(dict(artifact_id=4,version=1))))
+        artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute('UPDATE artifacts SET current=1 WHERE id=4')
+        with self.assertRaisesRegex(RuntimeError, 'activation is missing'):
+            artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("INSERT INTO events VALUES ('owner',4,1,'activate')")
+        artifacts.inspect_data(self.data, self.scratch)
+        with sqlite3.connect(self.data / 'artifacts.sqlite') as db:
+            db.execute("UPDATE html_datasets SET revision=2 WHERE alias='base'")
+        with self.assertRaisesRegex(RuntimeError, 'version digest differs'):
+            artifacts.inspect_data(self.data, self.scratch)
+
+    def test_dataset_history_is_checked_without_record_disclosure(self):
+        self.dataset_fixture()
         inventory = artifacts.inspect_data(self.data,self.scratch)
         self.assertEqual(inventory['datasets'][0][-2:], [2,1])
         self.assertNotIn('private', json.dumps(inventory))

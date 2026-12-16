@@ -17,7 +17,7 @@ from datetime import datetime
 
 # Schema 4 adds only a rebuildable current Markdown index. Keep the
 # authoritative source, receipt, binding and state inventories unchanged.
-SUPPORTED_SCHEMAS = (1, 2, 3, 4, 5)
+SUPPORTED_SCHEMAS = (1, 2, 3, 4, 5, 6)
 
 
 def require(condition, message):
@@ -33,12 +33,14 @@ def digest_file(path):
     return value.hexdigest()
 
 
-def version_digest(title, slug, format, source, sdk, media=None, persistence='none', state_schema=''):
+def version_digest(title, slug, format, source, sdk, media=None, persistence='none', state_schema='', datasets=None):
     # Match Go encoding/json's struct field order and default HTML escaping.
     fields = {'Title': title, 'Slug': slug, 'Format': format, 'Source': source,
               'SDK': sdk, 'Media': dict(sorted((media or {}).items()))}
     if format == 'html':
         fields.update(Persistence=persistence, StateSchema=state_schema)
+        if datasets:
+            fields['Datasets'] = dict(sorted(datasets.items()))
     return hashlib.sha256(go_json(fields).encode()).hexdigest()
 
 
@@ -102,6 +104,19 @@ def _inspect_data(data, scratch):
             for artifact, number, alias, media_id in bindings:
                 require(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', alias), 'Invalid Artifacts media alias')
                 maps.setdefault((artifact, number), {})[alias] = media_id
+            dashboards = {}
+            first_bound = {}
+            if schema >= 6:
+                for artifact, version, alias, target, pin in db.execute(
+                        'SELECT artifact_id,version,alias,dataset_id,revision FROM html_datasets'):
+                    source_contract, target_contract = contracts[artifact], contracts[target]
+                    require(source_contract[0] == 'html' and target_contract[0] == 'dataset' and
+                            source_contract[3] == target_contract[3] and type(pin) is int and pin >= 0 and
+                            re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', alias), 'Invalid HTML dataset binding')
+                    entries = dashboards.setdefault((artifact, version), {})
+                    require(alias not in entries and len(entries) < 8, 'Invalid HTML dataset alias count')
+                    entries[alias] = {'artifact_id': target, 'revision': pin or 'current'}
+                    first_bound[artifact] = min(first_bound.get(artifact, version), version)
             versions = []
             numbers = set()
             heads = {}
@@ -109,12 +124,19 @@ def _inspect_data(data, scratch):
                 media_map = maps.get((artifact, number), {})
                 require(schema >= 3 or format == 'markdown', 'Unsupported historical Artifacts HTML contract')
                 persistence, state_schema = contracts[artifact][1:3] if schema >= 3 else ('none', '')
-                require(len(media_map) <= 64 and digest == version_digest(title, slug, format, source, sdk, media_map, persistence, state_schema), 'Artifacts immutable version digest differs')
+                require(len(media_map) <= 64 and digest == version_digest(title, slug, format, source, sdk, media_map, persistence, state_schema, dashboards.get((artifact, number))), 'Artifacts immutable version digest differs')
                 versions.append([artifact, number, digest, hashlib.sha256(source.encode()).hexdigest()])
                 numbers.add((artifact, number))
                 heads[artifact] = max(heads.get(artifact, 0), number)
+            for key, entries in dashboards.items():
+                require(key in numbers and all(binding['revision'] == 'current' or
+                        (binding['artifact_id'], binding['revision']) in numbers for binding in entries.values()),
+                        'Missing HTML dataset version')
             for artifact, head, current in artifacts:
-                pending = current == 0 and schema >= 3 and contracts[artifact][:2] == ('html', 'kv')
+                if artifact in first_bound and current >= first_bound[artifact]:
+                    require(db.execute("SELECT 1 FROM events WHERE owner_id=? AND artifact_id=? AND version=? AND operation='activate'",
+                                       (contracts[artifact][3], artifact, current)).fetchone(), 'HTML activation is missing')
+                pending = current == 0 and schema >= 3 and (contracts[artifact][:2] == ('html', 'kv') or artifact in first_bound)
                 require((artifact, head) in numbers and (pending or (artifact, current) in numbers), 'Artifacts version pointer is missing')
                 require(head == heads[artifact], 'Artifacts head is inconsistent')
                 if schema >= 5 and contracts[artifact][0] == 'dataset':
