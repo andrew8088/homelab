@@ -585,3 +585,12 @@ Safari showed relative publication times with full local date tooltips on
 all 24 visible rows. The synthetic version 1 link and digest survived restart.
 Owner MCP access and invalid-token rejection behaved as expected. Disposable
 pod, host-network, proxy separation and egress checks passed.
+
+## Library tag dropdown — December 16, 2026
+
+Application `0e51c1f` passed the archived build checks. Only the image
+changed under the backup lock. The running digest matched the pin. Safari
+showed 25 distinct tags and retained all choices and the selected tag after
+a search returned the matching row. Both HTTPS probes, deployed CSS, MCP
+owner access and invalid-token rejection, the synthetic version 1 link and
+digest, and network isolation checks passed.
