@@ -623,3 +623,16 @@ from metadata and the separate Archived list. The report returned to its
 original unstarred state with unchanged version, digest and generation.
 Both readiness probes, viewer asset hashes, MCP build, invalid-token rejection
 and network isolation checks passed.
+
+## Mobile layout and viewer controls — December 16, 2026
+
+Application `d143767` includes `da704ac` and the native Safari menu sizing
+correction. Both archived builds passed make check and the local Chromium
+acceptance suite passed with synthetic data, including slow and reduced motion.
+Both image-only rollouts used the backup lock. The final pod matched the pin.
+Safari measured 375px document widths on Import and Media at 375px and 44px
+library controls. Expanding a record preserved the first data column position.
+The renderer returned one 502 immediately after replacement. Two subsequent
+checks passed both HTTPS probes, asset byte comparisons, the original synthetic
+link and digest, owner MCP access and invalid credential rejection. Network
+isolation passed and the final pod had zero restarts.
