@@ -603,3 +603,13 @@ all 24 visible Meta links against their version URLs at desktop and phone
 widths and opened the first metadata page. Both HTTPS probes, deployed CSS,
 MCP owner access and invalid-token rejection, the synthetic version 1 link
 and digest, and network isolation checks passed.
+
+## Metadata toolbar and tabs — December 16, 2026
+
+Application `07fe1b8` passed the archived build checks. The image-only
+rollout under the backup lock matched the pinned digest. On the synthetic
+counter, Safari opened and closed all four management panels, displayed
+inert source and parsed the saved entries as JSON at phone width. No
+management changes were submitted. Both HTTPS probes, viewer assets,
+MCP owner access and invalid-token rejection, the synthetic version 1
+link and digest, and network isolation checks passed.
