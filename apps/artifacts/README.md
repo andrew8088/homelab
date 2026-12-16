@@ -484,3 +484,32 @@ Linux recovery preflight took 3.50 seconds and Recreate took 3.91 seconds.
 Live tests verified tokenless discovery and listing, explicit bearer discovery,
 invalid credentials, rejected cross-origin and plain-text requests, both HTTPS
 probes, proxy separation and network isolation. Probe pods were removed.
+
+## Agent access release 1 — December 16, 2026 UTC
+
+Application `1fb6eda` (MCP 0.2.0), image
+`166b551d7a71ba56a12996e7b376f0233c47926bdba8cb5b90249e6da0ff3bde`,
+backup automation `automation-326e21664c6a49ec`. Both backup schema gates
+accept schema 4. The scheduled timers remained active.
+
+Before rollout, a selective verified restic restore from Backup run
+`20261215T080000Z` matched the sealed inventory. Non-root Linux binaries
+with isolated loopback networking passed schema 3 verification, writable
+migration, schema 4 verification and index rebuild with unchanged inventory.
+Both MCP protocols, media, the captured synthetic saved-state fixture and
+replay after process kill passed. The previous binary reopened a separate
+schema 3 copy with the original inventory. Vault was offline.
+
+The backup lock covered the production pause, cold copy and rollout (4.73 s).
+The retained pre-migration directory on Primary is
+`/mnt/primary/.homelab-backup-verification/artifacts-pre-schema4-20261216T025910Z`.
+It includes the prior image reference. Preserve it pending verified schema 4
+backup and isolated restore evidence. Reconcile later writes and number
+reservations before any rollback.
+
+Both HTTPS probes and network boundary tests passed. The live MCP endpoint
+advertised eleven tools. Read-only checks verified build and caller scopes,
+pinned search results, historical and three-page batch reads, directory and
+conditional SHA-256 hashes, missing paths, original create and append receipts,
+principal separation and invalid credential rejection. No live test writes.
+Refresh clients that cached the previous seven tools.
